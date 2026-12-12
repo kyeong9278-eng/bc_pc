@@ -129,6 +129,22 @@
   #payCard label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 3px; }
   #payCard select, #payCard input { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; background: #fff; }
   #payCard .g { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  /* 스케줄 (4주) */
+  #schGrid { padding: 16px 20px 60px; }
+  .wk { margin-bottom: 18px; }
+  .wk table { table-layout: fixed; }
+  .wk th { text-align: center; cursor: pointer; font-size: 13px; }
+  .wk th.sat { color: #1155cc; } .wk th.sun, .wk th.off { color: var(--red); }
+  .wk th.today { background: #ffe599; }
+  .wk th.offd { background: #d9d9d9; }
+  .wk td { font-size: 12px; padding: 3px 6px; cursor: pointer; height: 26px; }
+  .wk td:hover { background: #f5f7fb; }
+  .wk td.hh { width: 52px; background: #efefef; color: #666; font-weight: 700; text-align: center; cursor: default; }
+  .wk td.offd { background: #e3e3e3; }
+  .wk td.nowc { background: #00ff00; }
+  .wk .n { font-weight: 700; display: block; line-height: 1.45; }
+  .wk .g { color: #999; display: block; line-height: 1.45; }
+  .wk .hb { color: #e69138; display: block; line-height: 1.45; }
   #ask { position: fixed; inset: 0; background: rgba(11,29,58,.35); display: flex; align-items: center; justify-content: center; z-index: 30; }
   #ask .box { background: #fff; border-radius: 14px; padding: 22px; width: 420px; box-shadow: 0 8px 32px rgba(0,0,0,.2); }
   #ask .tx { white-space: pre-line; margin: 8px 0 16px; }
@@ -164,7 +180,7 @@
 <div id="app" class="hidden">
   <header>
     <span class="brand">BASEBALL CLINIC</span>
-    <nav><button id="navDay" class="on" onclick="view('day')">시간표 · 출결</button><button id="navMem" onclick="view('mem')">회원 조회</button></nav>
+    <nav><button id="navDay" class="on" onclick="view('day')">시간표 · 출결</button><button id="navSch" onclick="view('sch')">스케줄</button><button id="navMem" onclick="view('mem')">회원조회 - 결제</button></nav>
     <span id="saving" class="hidden"></span>
     <span class="who" id="who"></span>
     <button onclick="logout()">로그아웃</button>
@@ -185,6 +201,19 @@
     <div id="grid"><div class="muted">불러오는 중…</div></div>
     <aside id="side"></aside>
   </main>
+  </div>
+  <div id="schView" class="hidden">
+    <div class="bar">
+      <button onclick="schGo(-7)" title="전 주">◀</button>
+      <span class="day" id="schLabel" style="min-width:260px"></span>
+      <button onclick="schGo(7)" title="다음 주">▶</button>
+      <button onclick="loadSch(mondayOf(S.today))">이번 주</button>
+      <span class="sp"></span>
+      <span id="schCoach"></span>
+      <button onclick="clearDays();SC.hob={};loadSch(SC.monday)">새로 받기</button>
+    </div>
+    <div class="muted" style="padding:8px 20px 0;font-size:12px">4주 보기 · ✓ 출석 ✕ 결석 · (트) 트레이닝 · 주황 = 야구교실 · 칸을 누르면 그 날 시간표로</div>
+    <div id="schGrid"><div class="muted">불러오는 중…</div></div>
   </div>
   <div id="memView" class="hidden">
     <div id="memList"><input type="text" id="memQ" placeholder="이름 검색 ( / )" oninput="drawMemList()"><div id="memItems" class="muted">불러오는 중…</div></div>
@@ -603,12 +632,76 @@
   }
   function unblock(id, label) { staffDo('마감 풀기 ' + label, 'waStaffUnblock', [id]); }
 
+  // ---------------- 스케줄 (시트 스케줄 탭과 같은 4주 보기) ----------------
+  var SC = { monday: '', filter: '전체', hob: {}, gen: 0 };
+  function mondayOf(d) { var p = d.split('-'), x = new Date(+p[0], +p[1] - 1, +p[2]); return addDays(d, -((x.getDay() + 6) % 7)); }
+  function schGo(k) { loadSch(addDays(SC.monday, k)); }
+  /** 4주(28일) 시간표를 받음: 받아 둔 날(시간표와 같은 저장소)은 다시 받지 않음. 야구교실 줄은 따로 */
+  function loadSch(monday) {
+    SC.monday = monday;
+    var days = [], gen = ++SC.gen, first = monday, last = addDays(monday, 27);
+    for (var k = 0; k < 28; k++) days.push(addDays(monday, k));
+    $('schLabel').textContent = dateLabel(first) + ' ~ ' + dateLabel(last);
+    var need = days.filter(function (d) { return !DC.days[d] || Date.now() - DC.days[d].at > 300000; });
+    var done = function () { if (gen === SC.gen && S.view === 'sch') drawSch(); };
+    if (!need.length && SC.hob[first]) { done(); return; }
+    if (need.length) $('schGrid').innerHTML = '<div class="muted">4주 시간표를 불러오는 중… (처음 한 번은 몇 초 걸려요)</div>';
+    else done();
+    var waits = [];
+    if (need.length) { var g = DC.gen; waits.push(api('waStaffDays', [token(), need]).then(function (r) { keep(r, g); })); }
+    if (!SC.hob[first]) waits.push(api('waStaffHobby', [token(), first, last]).then(function (h) { SC.hob[first] = h || {}; }).catch(function () { SC.hob[first] = {}; }));
+    Promise.all(waits).then(done).catch(function (e) { if (gen === SC.gen) $('schGrid').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; });
+  }
+  function drawSch() {
+    var mon = SC.monday, d0 = DC.days[mon] && DC.days[mon].d; if (!d0) { $('schGrid').innerHTML = '<div class="muted">불러오는 중…</div>'; return; }
+    var colors = d0.colors || {}, order = {}, hob = SC.hob[mon] || {}, today = S.today, nowH = new Date().getHours();
+    d0.coaches.forEach(function (c, i) { order[c.name] = i; });
+    $('schCoach').innerHTML = ['전체'].concat(d0.coaches.map(function (c) { return c.name; })).map(function (n) {
+      return '<button class="' + (SC.filter === n ? 'on' : '') + '" onclick="SC.filter=\'' + esc(n) + '\';drawSch()">' + esc(n) + '</button> ';
+    }).join('');
+    var hrs = d0.hours.map(function (h) { return h.h; }), html = '';
+    for (var w = 0; w < 4; w++) {
+      var keys = []; for (var i = 0; i < 7; i++) keys.push(addDays(mon, w * 7 + i));
+      html += '<div class="wk"><table><tr><th style="width:52px"></th>' + keys.map(function (k, i) {
+        var dd = DC.days[k] && DC.days[k].d, off = dd && dd.holiday, p = k.split('-');
+        return '<th class="' + (i === 5 ? 'sat' : i === 6 ? 'sun' : '') + (off ? ' off offd' : '') + (k === today ? ' today' : '') + '" onclick="schDay(\'' + k + '\')">' +
+          (+p[1]) + '/' + (+p[2]) + ' (' + '월화수목금토일'[i] + ')' + (off ? ' ' + esc(off.why && off.why !== '휴무' ? off.why : '휴무') : '') + '</th>';
+      }).join('') + '</tr>';
+      hrs.forEach(function (hh) {
+        html += '<tr><td class="hh">' + pad(hh) + ':00</td>';
+        keys.forEach(function (k) {
+          var dd = DC.days[k] && DC.days[k].d, h = dd && dd.hours.filter(function (x) { return x.h === hh; })[0], segs = '';
+          if (h) {
+            var list = h.list.filter(function (x) { return ['예약', '출석', '결석'].indexOf(x.status) >= 0 && (SC.filter === '전체' || x.coach === SC.filter); })
+              .sort(function (a, b) { return (order[a.coach] == null ? 99 : order[a.coach]) - (order[b.coach] == null ? 99 : order[b.coach]); });
+            segs = list.map(function (x) {
+              return '<span class="n" style="color:' + esc(colors[x.coach] || '#000') + '">' + esc(x.name) + (x.kind === '트레이닝' ? '(트)' : '') + (x.status === '출석' ? '✓' : x.status === '결석' ? '✕' : '') + '</span>';
+            }).join('');
+            if (!dd.holiday) {
+              var word = String(h.why || '').indexOf('휴무') === 0 ? '휴무' : '마감';
+              if (h.allClosed) { if (!list.length) segs += '<span class="g">' + word + '</span>'; }
+              else if (h.closed.length) segs += '<span class="g">' + esc(h.closed.join('·')) + ' ' + word + '</span>';
+              else if (h.cap <= 1 && !list.length) segs += '<span class="g">정원 1</span>';
+            }
+            (hob[k + '|' + hh] || []).forEach(function (x) { segs += '<span class="' + (x.c === '#999999' ? 'g' : 'hb') + '">' + esc(x.t) + '</span>'; });
+          }
+          html += '<td class="' + (dd && dd.holiday ? 'offd' : '') + (k === today && hh === nowH ? ' nowc' : '') + '" onclick="schDay(\'' + k + '\')">' + segs + '</td>';
+        });
+        html += '</tr>';
+      });
+      html += '</table></div>';
+    }
+    $('schGrid').innerHTML = html;
+  }
+  function schDay(day) { view('day'); loadDay(day); }
+
   // ---------------- 회원 조회 ----------------
   function view(v) {
     S.view = v;
-    $('dayView').classList.toggle('hidden', v !== 'day'); $('memView').classList.toggle('hidden', v !== 'mem');
-    $('navDay').className = v === 'day' ? 'on' : ''; $('navMem').className = v === 'mem' ? 'on' : '';
+    $('dayView').classList.toggle('hidden', v !== 'day'); $('memView').classList.toggle('hidden', v !== 'mem'); $('schView').classList.toggle('hidden', v !== 'sch');
+    $('navDay').className = v === 'day' ? 'on' : ''; $('navMem').className = v === 'mem' ? 'on' : ''; $('navSch').className = v === 'sch' ? 'on' : '';
     if (v === 'mem') loadMembers();
+    if (v === 'sch') loadSch(SC.monday || mondayOf(S.day || S.today));
     window.scrollTo(0, 0);
   }
   /** 회원 목록은 한 번 받아 두고, 저장한 뒤에만 다시 받음 (서버도 시트가 바뀌기 전까지 저장해 둠) */
