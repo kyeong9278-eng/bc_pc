@@ -113,6 +113,18 @@
   table.list tr.go:hover td { background: #f5f7fb; }
   table.list tr.past td { color: var(--muted); }
 
+  /* 예약 넣기·바꾸기 */
+  td.lane { cursor: copy; }
+  td.lane:hover { background: #fbfcfe; }
+  #side label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 3px; }
+  #side select, #side input[type=text], #side input[type=date] { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; background: #fff; }
+  #side .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #side .pick { max-height: 220px; overflow-y: auto; margin-top: 4px; }
+  #side .sec { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
+  #ask { position: fixed; inset: 0; background: rgba(11,29,58,.35); display: flex; align-items: center; justify-content: center; z-index: 30; }
+  #ask .box { background: #fff; border-radius: 14px; padding: 22px; width: 420px; box-shadow: 0 8px 32px rgba(0,0,0,.2); }
+  #ask .tx { white-space: pre-line; margin: 8px 0 16px; }
+
   /* 알림 */
   #toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 20; }
   .toast { background: var(--navy); color: #fff; padding: 10px 14px; border-radius: 10px; max-width: 380px; white-space: pre-line; box-shadow: 0 4px 16px rgba(0,0,0,.15); }
@@ -172,11 +184,13 @@
   </div>
 </div>
 <div id="toasts"></div>
+<div id="ask" class="hidden"><div class="box"><b>한 번 더 확인해 주세요</b><div class="tx" id="askText"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button onclick="askAnswer(false)">취소</button><button class="main" id="askYes" onclick="askAnswer(true)">그래도 저장</button></div></div></div>
 
 <script>
   // ---------------- 기본 ----------------
   var URL_KEY = 'bcpc_url', TOKEN_KEY = 'bcpc_token', REM_KEY = 'bcpc_remember';
-  var S = { user: null, today: '', day: '', data: null, filter: '전체', showCx: false, sel: '', ask: '', saving: 0, view: 'day' };
+  var S = { user: null, today: '', day: '', data: null, filter: '전체', showCx: false, sel: '', ask: '', saving: 0, view: 'day', lanes: [], form: null };
   var M = { list: null, stale: false, busy: false, sel: '', data: null };   // 회원 조회
   var DC = { days: {}, ver: '', gen: 0, busy: false, want: {}, pend: '' };   // 날짜별로 받아 둔 시간표
   function $(id) { return document.getElementById(id); }
@@ -305,7 +319,7 @@
     }).catch(function () { if (gen === DC.gen) { DC.busy = false; DC.want = {}; } done(); });
   }
   function loadDay(day) {
-    S.day = day; S.sel = ''; S.ask = '';
+    S.day = day; S.sel = ''; S.ask = ''; S.form = null;
     var c = DC.days[day];
     if (c) {
       show(c.d);
@@ -348,6 +362,7 @@
       return '<button class="' + (S.filter === n ? 'on' : '') + '" onclick="S.filter=\'' + esc(n) + '\';draw()">' + esc(n) + '</button> ';
     }).join('');
     var L = lanes(d), nowH = new Date().getHours();
+    S.lanes = L.list;
     var html = (d.holiday ? '<div class="msg" style="margin:0 0 10px">휴무' + (d.holiday.why && d.holiday.why !== '휴무' ? ' · ' + esc(d.holiday.why) : '') + (d.holiday.work.length ? ' · ' + esc(d.holiday.work.join(', ')) + ' 근무' : '') + '</div>' : '') +
       '<table><tr><th>시간</th>' + L.list.map(function (l) {
         var col = (d.colors || {})[l.coach];
@@ -358,16 +373,16 @@
       html += '<tr class="' + (d.day === d.today && h.h === nowH ? 'now' : '') + (h.allClosed && (!tr || tr.closed) ? ' closed' : '') + '"><td class="h"><b>' + pad(h.h) + ':00</b>' +
         '<span class="cap' + (full ? ' full' : '') + '">' + (h.allClosed ? esc(h.why || '마감') : '레슨 ' + h.used + '/' + h.cap) + '</span>' +
         (tr ? '<span class="cap' + (tr.closed || tr.used >= tr.cap ? ' full' : '') + '">트 ' + (tr.closed ? '마감' : tr.used + '/' + tr.cap) + '</span>' : '') + '</td>';
-      L.list.forEach(function (l) {
+      L.list.forEach(function (l, li) {
         var items = h.list.filter(function (x) {
           var k = x.coach + '|' + x.kind;
           return (l.key === '기타' ? !L.seen[k] : k === l.key) && (S.showCx || x.status !== '취소');
         });
         var shut = l.kind === '트레이닝' ? (tr && tr.closed) : h.closed.indexOf(l.coach) >= 0;
-        html += '<td class="lane' + (shut ? ' shut' : '') + '">';
+        html += '<td class="lane' + (shut ? ' shut' : '') + '" title="빈 곳을 누르면 예약 넣기" onclick="cellBook(' + h.h + ',' + li + ')">';
         h.blocks.forEach(function (b) { if (b.coach === l.coach || (b.coach === '레슨 전체' && l.kind === '레슨') || (b.coach === '트레이닝' && l.kind === '트레이닝')) html += '<div class="blk">마감' + (b.reason ? ' · ' + esc(b.reason) : '') + '</div>'; });
         items.forEach(function (x) {
-          html += '<div class="bk' + (x.status === '취소' ? ' cx' : '') + (x.cont ? ' cont' : '') + (S.sel === x.id ? ' sel' : '') + '" onclick="pick(\'' + esc(x.id) + '\')">' +
+          html += '<div class="bk' + (x.status === '취소' ? ' cx' : '') + (x.cont ? ' cont' : '') + (S.sel === x.id ? ' sel' : '') + '" onclick="event.stopPropagation();pick(\'' + esc(x.id) + '\')">' +
             '<span><span class="nm">' + esc(x.name) + '</span>' + (x.cont ? ' <span class="muted">(이어서)</span>' : x.hours > 1 ? ' <span class="muted">' + x.hours + '시간</span>' : '') +
             (l.key === '기타' ? ' <span class="muted">' + esc(x.coach) + '</span>' : '') +
             (x.unpaid && x.status !== '취소' && !x.cont ? '<span class="tag red">결제 전</span>' : '') +
@@ -386,13 +401,14 @@
     (S.data ? S.data.hours : []).forEach(function (h) { h.list.forEach(function (x) { if (x.id === id && !x.cont) { r = x; hh = h.h; } }); });
     return r ? { x: r, h: hh } : null;
   }
-  function pick(id) { S.sel = S.sel === id ? '' : id; S.ask = ''; draw(); }
+  function pick(id) { S.sel = S.sel === id ? '' : id; S.ask = ''; S.form = null; draw(); }
 
   /** 오른쪽: 고른 예약의 자세한 정보와 출결 버튼 */
   function drawSide() {
+    if (S.form) { if (!$('bkQ')) drawBookForm(); return; }   // 예약 넣기 중에는 입력을 지우지 않음
     var f = S.sel && find(S.sel);
     if (!f) {
-      $('side').innerHTML = '<div class="muted">예약을 누르면 여기에서 출석·결석·취소와 메모를 바꿀 수 있어요.</div>' +
+      $('side').innerHTML = '<div class="muted">예약을 누르면 여기에서 출석·결석·취소, 메모, 시간·코치를 바꿀 수 있어요.<br><br>시간표의 <b>빈 곳</b>을 누르면 그 시간·그 코치로 예약을 넣어요.</div>' +
         '<div class="keys">단축키<br>← → 전날·다음날<br>T 오늘 · R 새로 받기<br>Esc 선택 풀기</div>';
       return;
     }
@@ -410,14 +426,18 @@
       (S.ask ? '<div class="ask"><b>' + esc(x.name) + ' 예약을 ' + (S.ask === '결석' ? '결석으로 할까요?' : '취소할까요?') + '</b>' +
         '<div class="acts"><button onclick="S.ask=\'\';drawSide()">아니요</button><button class="main" onclick="setSt(\'' + S.ask + '\')">' + S.ask + ' 처리</button></div></div>' : '') +
       '<div class="row" style="margin-top:18px">메모</div><textarea id="memo">' + esc(x.memo) + '</textarea>' +
-      '<div class="acts"><button onclick="saveMemo()">메모 저장</button></div>';
+      '<div class="acts"><button onclick="saveMemo()">메모 저장</button></div>' +
+      '<div class="sec"><b>시간·코치 바꾸기</b>' + (x.kind === '트레이닝' ? '<div class="muted" style="font-size:12px">트레이닝 예약은 트레이닝 그대로 옮겨집니다.</div>' : '') +
+      '<div class="two"><div><label>날짜</label><input type="date" id="mvDay" value="' + S.data.day + '"></div><div><label>시간</label><select id="mvHour">' + hourOpts(x.start) + '</select></div></div>' +
+      '<label>코치</label><select id="mvCoach">' + coachOpts(x.coach) + '</select>' +
+      '<div class="acts"><button onclick="doMove()">바꾸기</button></div></div>';
   }
   function askSt(s) { S.ask = s; drawSide(); }
 
   // ---------------- 저장 (뒤에서. 화면은 먼저 바꾸고, 실패하면 되돌림) ----------------
   function savingBar() { $('saving').textContent = '저장 중 ' + S.saving + '건'; $('saving').classList.toggle('hidden', S.saving === 0); }
   window.addEventListener('beforeunload', function (e) { if (S.saving > 0) { e.preventDefault(); e.returnValue = '아직 저장 중입니다.'; return e.returnValue; } });
-  function staffDo(what, fn, args, undo) {
+  function staffDo(what, fn, args, undo, retry, after) {
     S.saving++; savingBar();
     var view = S.day;
     api('waStaffDo', [token(), fn, args, view]).then(function (r) {
@@ -427,8 +447,10 @@
       if (r && r.redraw) api('waStaffAfter', [token(), r.redraw]).catch(function () {});   // 시트 출석부·스케줄은 뒤에서
       if (r && r.ok) {
         toast(what + ' 완료' + (r.msg ? '\n' + r.msg : ''), true);
-        if (r.dayData && S.day === r.dayData.day) show(r.dayData);
-      } else { if (undo) undo(); toast(what + ' 저장 안 됨\n' + ((r && r.msg) || ''), false); }
+        if (r.dayData && S.day === r.dayData.day && !S.form) show(r.dayData);
+        if (after) after(r);
+      } else if (r && r.confirm && retry) { askQ(what + '\n\n' + r.msg, retry, undo); }   // 정원·겹침·마감·회수: 한 번 더 묻기
+      else { if (undo) undo(); toast(what + ' 저장 안 됨\n' + ((r && r.msg) || ''), false); }
     }).catch(function (e) {
       S.saving--; savingBar();
       if (undo) undo();
@@ -454,14 +476,94 @@
   // 단축키
   document.addEventListener('keydown', function (e) {
     if ($('app').classList.contains('hidden') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if (!$('ask').classList.contains('hidden')) return;
     if (e.key === '/') { e.preventDefault(); view('mem'); $('memQ').focus(); return; }
     if (S.view !== 'day') return;
     if (e.key === 'ArrowLeft') go(-1);
     else if (e.key === 'ArrowRight') go(1);
     else if (e.key === 't' || e.key === 'T') loadDay(S.today);
     else if (e.key === 'r' || e.key === 'R') refresh();
-    else if (e.key === 'Escape') { S.sel = ''; S.ask = ''; draw(); }
+    else if (e.key === 'Escape') { S.sel = ''; S.ask = ''; S.form = null; draw(); }
   });
+
+  // ---------------- 한 번 더 묻기 (여러 건이 와도 하나씩) ----------------
+  var ASKS = [];
+  function askQ(text, yes, no) { ASKS.push({ text: text, yes: yes, no: no }); if (ASKS.length === 1) askShow(); }
+  function askShow() { var q = ASKS[0]; if (!q) { $('ask').classList.add('hidden'); return; } $('askText').textContent = q.text; $('ask').classList.remove('hidden'); $('askYes').focus(); }
+  function askAnswer(yes) { var q = ASKS.shift(); $('ask').classList.add('hidden'); if (q) { if (yes) q.yes(); else if (q.no) q.no(); } askShow(); }
+
+  // ---------------- 예약 넣기 (대리 예약) · 시간·코치 바꾸기 ----------------
+  function hourOpts(sel) { var o = ''; for (var h = 6; h < 24; h++) o += '<option value="' + h + '"' + (h === sel ? ' selected' : '') + '>' + pad(h) + ':00</option>'; return o; }
+  function coachOpts(sel) { return ((S.data && S.data.coaches) || []).map(function (c) { return '<option' + (c.name === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join(''); }
+  /** 시간표 빈 곳을 누르면: 그 시간·그 칸(코치·레슨/트레이닝)으로 예약 넣기 창 */
+  function cellBook(h, li) {
+    var l = S.lanes[li] || {};
+    S.sel = ''; S.ask = '';
+    S.form = { hour: h, coach: l.coach || (S.filter !== '전체' ? S.filter : ''), kind: l.kind === '트레이닝' ? '트레이닝' : '레슨', mid: '' };
+    draw(); drawBookForm();
+    if (!M.list || M.stale) loadMembers(function () { if (S.form) bkFind(); });
+    $('bkQ').focus();
+  }
+  function drawBookForm() {
+    var f = S.form, d = S.data, tr = (d && d.trainers) || [];
+    $('side').innerHTML = '<h2>예약 넣기</h2><div class="muted">대리 예약 · 휴대폰 웹앱과 같은 규칙</div>' +
+      '<label>회원</label><input type="text" id="bkQ" placeholder="이름으로 찾기 (Enter = 맨 위 회원)" oninput="S.form.mid=\'\';bkFind()" onkeydown="if(event.key===\'Enter\')bkFirst()">' +
+      '<div id="bkPick" class="pick"></div>' +
+      '<div class="two"><div><label>날짜</label><input type="date" id="bkDay" value="' + d.day + '"></div><div><label>시간</label><select id="bkHour">' + hourOpts(f.hour) + '</select></div></div>' +
+      '<div class="two"><div><label>코치</label><select id="bkCoach">' + coachOpts(f.coach) + '</select></div>' +
+      '<div><label>시간 수</label><select id="bkHours"><option>1</option><option>2</option><option>3</option></select></div></div>' +
+      (tr.length ? '<label>종류</label><select id="bkKind"><option' + (f.kind === '레슨' ? ' selected' : '') + '>레슨</option><option' + (f.kind === '트레이닝' ? ' selected' : '') + '>트레이닝</option></select>' : '') +
+      '<label>결제권</label><select id="bkPay"><option value="">자동 (전용권 먼저)</option></select>' +
+      '<label>메모</label><input type="text" id="bkMemo" placeholder="선택">' +
+      '<div class="acts" style="margin-top:14px"><button class="main" onclick="doBook()">예약하기</button><button onclick="S.form=null;drawSide()">닫기</button></div>';
+    bkFind();
+  }
+  function bkMember(id) { return (M.list || []).filter(function (m) { return m.id === id; })[0]; }
+  function bkFind() {
+    if (!S.form || !$('bkPick')) return;
+    var m = S.form.mid && bkMember(S.form.mid), q = $('bkQ').value.replace(/\s/g, '');
+    drawPayOpts(m);
+    if (m) { $('bkPick').innerHTML = '<div class="muted" style="margin-top:4px">선택: <b style="color:var(--navy)">' + esc(m.name) + '</b> · 예약 가능 ' + esc(m.avail) + '회</div>'; return; }
+    if (!M.list) { $('bkPick').innerHTML = '<div class="muted">회원 목록 불러오는 중…</div>'; return; }
+    if (!q) { $('bkPick').innerHTML = ''; return; }
+    var hits = M.list.filter(function (x) { return (x.name + x.group).replace(/\s/g, '').indexOf(q) >= 0; }).slice(0, 8);
+    $('bkPick').innerHTML = hits.length ? hits.map(function (x) {
+      return '<div class="mi" onclick="bkPickM(\'' + esc(x.id) + '\')"><span><b>' + esc(x.name) + '</b> <span class="muted">' + esc(x.group) + '</span></span><span class="muted">예약 가능 ' + esc(x.avail) + '</span></div>';
+    }).join('') : '<div class="muted">맞는 회원이 없습니다. 새 회원은 시트 회원 탭에 먼저 등록해 주세요.</div>';
+  }
+  function bkFirst() { var el = $('bkPick').querySelector('.mi'); if (el) el.click(); }
+  function bkPickM(id) { var m = bkMember(id); if (!m) return; S.form.mid = id; $('bkQ').value = m.name; bkFind(); }
+  function drawPayOpts(m) {
+    var el = $('bkPay'); if (!el) return;
+    el.innerHTML = '<option value="">자동 (전용권 먼저)</option>' + (m ? (m.passes || []).filter(function (p) { return p.avail > 0; }).map(function (p) {
+      return '<option value="' + esc(p.id) + '">' + esc(p.label) + ' · 예약 가능 ' + esc(p.avail) + '회</option>';
+    }).join('') : '');
+  }
+  function doBook() {
+    var m = S.form && bkMember(S.form.mid);
+    if (!m) { toast('회원을 목록에서 골라 주세요.', false); return; }
+    var day = $('bkDay').value, hour = $('bkHour').value;
+    if (!day) { toast('날짜를 골라 주세요.', false); return; }
+    var args = [m.id, day, hour, $('bkCoach').value, $('bkHours').value, $('bkMemo').value, false, $('bkKind') ? $('bkKind').value : '레슨', $('bkPay').value];
+    var what = '예약 ' + m.name + ' ' + dateLabel(day) + ' ' + pad(+hour) + ':00 ' + args[3] + (args[7] === '트레이닝' ? ' 트레이닝' : '');
+    S.form = null; drawSide();
+    var go = function (force) {
+      var a = args.slice(); a[6] = force;
+      staffDo(what, 'waStaffBook', a, null, force ? null : function () { go(true); }, function () { if (day !== S.day) loadDay(day); });
+    };
+    go(false);
+  }
+  function doMove() {
+    var f = find(S.sel); if (!f) return;
+    var x = f.x, day = $('mvDay').value, hour = $('mvHour').value, coach = $('mvCoach').value;
+    if (!day) { toast('날짜를 골라 주세요.', false); return; }
+    var what = '예약 변경 ' + x.name + ' → ' + dateLabel(day) + ' ' + pad(+hour) + ':00 ' + coach;
+    S.sel = ''; draw();
+    var go = function (force) {
+      staffDo(what, 'waStaffMove', [x.id, day, hour, coach, force], null, force ? null : function () { go(true); });
+    };
+    go(false);
+  }
 
   // ---------------- 회원 조회 ----------------
   function view(v) {
@@ -472,11 +574,13 @@
     window.scrollTo(0, 0);
   }
   /** 회원 목록은 한 번 받아 두고, 저장한 뒤에만 다시 받음 (서버도 시트가 바뀌기 전까지 저장해 둠) */
-  function loadMembers() {
-    if (M.busy || (M.list && !M.stale)) { drawMemList(); return; }
+  function loadMembers(cb) {
+    if (M.busy || (M.list && !M.stale)) { drawMemList(); if (cb && M.list && !M.busy) cb(); else if (cb) M.cbs = (M.cbs || []).concat([cb]); return; }
     M.busy = true;
+    if (cb) M.cbs = [cb];
     api('waStaffMembers', [token()]).then(function (l) {
       M.busy = false; M.list = l; M.stale = false; drawMemList();
+      var cbs = M.cbs || []; M.cbs = []; cbs.forEach(function (f) { f(); });
     }).catch(function (e) { M.busy = false; if (!M.list) $('memItems').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; });
   }
   function drawMemList() {
