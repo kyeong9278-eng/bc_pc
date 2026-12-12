@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>베이스볼클리닉 관리 (PC)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<!--
+  베이스볼클리닉 관리자·코치용 PC 화면 (③ 첫 화면: 시간표·출결, 2026-12-12)
+  - 데이터·규칙·저장은 모두 구글 시트의 Apps Script(웹앱.서버.gs 의 doPost)가 함. 이 파일에는 비밀번호·회원 정보가 없음
+  - 웹앱 주소는 처음 열 때 한 번 넣고, 이 컴퓨터(브라우저)에만 저장
+  - 코치·관리자만 로그인 (회원 로그인은 서버가 거절)
+-->
+<style>
+  :root { --navy: #0B1D3A; --red: #C8102E; --line: #e3e6ec; --muted: #6b7385; --bg: #f5f6f9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Noto Sans KR', sans-serif; color: #1c2233; background: var(--bg); font-size: 14px; }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; color: var(--navy); }
+  button:hover { border-color: var(--navy); }
+  button.main { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
+  button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  input { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+
+  /* 로그인 */
+  #login { max-width: 380px; margin: 80px auto; background: #fff; border-radius: 14px; padding: 28px; box-shadow: 0 4px 24px rgba(11,29,58,.08); }
+  #login h1 { margin: 0 0 4px; font-size: 20px; color: var(--navy); }
+  #login label { display: block; margin: 14px 0 4px; font-weight: 500; }
+  #login input[type=text], #login input[type=password] { width: 100%; }
+  .msg { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #fdecee; color: var(--red); white-space: pre-line; }
+
+  /* 위쪽 띠 */
+  header { background: var(--navy); color: #fff; display: flex; align-items: center; gap: 16px; padding: 10px 20px; position: sticky; top: 0; z-index: 5; }
+  header .brand { letter-spacing: 3px; font-weight: 700; font-size: 13px; opacity: .8; }
+  header .who { margin-left: auto; opacity: .9; }
+  header button { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); }
+  #saving { background: #ffd54f; color: var(--navy); border-radius: 20px; padding: 2px 10px; font-size: 12px; font-weight: 700; }
+
+  /* 날짜 줄 */
+  .bar { display: flex; align-items: center; gap: 8px; padding: 12px 20px; flex-wrap: wrap; background: #fff; border-bottom: 1px solid var(--line); }
+  .bar .day { font-size: 18px; font-weight: 700; color: var(--navy); margin: 0 6px; min-width: 170px; }
+  .bar .day.holi { color: var(--red); }
+  .bar .sp { flex: 1; }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 10px; background: #eef1f6; color: var(--navy); margin-left: 4px; }
+  .tag.red { background: #fdecee; color: var(--red); }
+
+  /* 시간표 표 */
+  main { display: flex; gap: 0; align-items: flex-start; }
+  #grid { flex: 1; padding: 16px 20px 60px; overflow-x: auto; }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; background: #fff; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+  th, td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: #f0f2f7; font-weight: 700; color: var(--navy); position: sticky; top: 0; }
+  th .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  td.h { width: 92px; white-space: nowrap; }
+  td.h b { font-size: 15px; color: var(--navy); }
+  td.h .cap { display: block; font-size: 12px; color: var(--muted); }
+  td.h .cap.full { color: var(--red); font-weight: 700; }
+  tr.now td.h { background: #e8f8e8; }
+  tr.closed td { background: #fafafa; }
+  td.lane { min-width: 150px; }
+  td.lane.shut { background: repeating-linear-gradient(45deg, #fafafa, #fafafa 6px, #f1f1f4 6px, #f1f1f4 12px); }
+  .bk { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 4px; cursor: pointer; background: #fff; }
+  .bk:hover { border-color: var(--navy); }
+  .bk.sel { outline: 2px solid var(--red); }
+  .bk.cx { opacity: .45; text-decoration: line-through; }
+  .bk.cont { border-style: dashed; color: var(--muted); }
+  .bk .nm { font-weight: 700; }
+  .bk .st { margin-left: auto; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+  .st.s-예약 { background: #eef1f6; color: var(--navy); }
+  .st.s-출석 { background: #e3f5e8; color: #1b7a35; }
+  .st.s-결석 { background: #fdecee; color: var(--red); }
+  .st.s-취소 { background: #eee; color: #777; }
+  .bk .memo { font-size: 12px; color: var(--muted); }
+  .blk { font-size: 12px; color: var(--red); }
+
+  /* 오른쪽 상세 */
+  #side { width: 330px; flex: none; background: #fff; border-left: 1px solid var(--line); min-height: calc(100vh - 110px); padding: 18px; position: sticky; top: 110px; }
+  #side h2 { margin: 0 0 4px; font-size: 18px; color: var(--navy); }
+  #side .row { margin: 10px 0; }
+  #side .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  #side .ask { margin-top: 10px; padding: 12px; border-radius: 10px; background: #fff7f8; border: 1px solid #f3c4cb; }
+  #side textarea { width: 100%; min-height: 60px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; }
+  .keys { font-size: 12px; color: var(--muted); margin-top: 24px; line-height: 1.7; }
+
+  /* 알림 */
+  #toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 20; }
+  .toast { background: var(--navy); color: #fff; padding: 10px 14px; border-radius: 10px; max-width: 380px; white-space: pre-line; box-shadow: 0 4px 16px rgba(0,0,0,.15); }
+  .toast.bad { background: var(--red); }
+  .toast button { margin-left: 10px; background: transparent; color: #fff; border-color: rgba(255,255,255,.5); padding: 2px 8px; }
+</style>
+</head>
+<body>
+
+<!-- 로그인 -->
+<div id="login" class="hidden">
+  <h1>베이스볼클리닉 관리 (PC)</h1>
+  <div class="muted">코치·관리자 전용</div>
+  <div id="urlBox">
+    <label for="url">웹앱 주소 (처음 한 번만)</label>
+    <input type="text" id="url" placeholder="https://script.google.com/macros/s/…/exec">
+  </div>
+  <label for="name">이름</label>
+  <input type="text" id="name" placeholder="관리자 또는 코치 이름 (예: 문코치)">
+  <label for="pw">비밀번호</label>
+  <input type="password" id="pw" onkeydown="if(event.key==='Enter')login()">
+  <label style="font-weight:400"><input type="checkbox" id="remember" checked> 이 컴퓨터에서 로그인 유지</label>
+  <div style="margin-top:16px"><button class="main" id="loginGo" onclick="login()" style="width:100%">로그인</button></div>
+  <div id="loginMsg"></div>
+  <div style="margin-top:14px"><button onclick="changeUrl()" style="font-size:12px">웹앱 주소 바꾸기</button></div>
+</div>
+
+<!-- 시간표 -->
+<div id="app" class="hidden">
+  <header>
+    <span class="brand">BASEBALL CLINIC</span><b>시간표 · 출결</b>
+    <span id="saving" class="hidden"></span>
+    <span class="who" id="who"></span>
+    <button onclick="logout()">로그아웃</button>
+  </header>
+  <div class="bar">
+    <button onclick="go(-1)" title="전날 (←)">◀</button>
+    <span class="day" id="dayLabel"></span>
+    <button onclick="go(1)" title="다음날 (→)">▶</button>
+    <input type="date" id="dayPick" onchange="if(this.value)loadDay(this.value)">
+    <button onclick="loadDay(S.today)" title="오늘 (T)">오늘</button>
+    <span class="sp"></span>
+    <span id="coachBtns"></span>
+    <button id="cxBtn" onclick="S.showCx=!S.showCx;draw()">취소 보기</button>
+    <button onclick="refresh()" title="새로 받기 (R)">새로 받기</button>
+  </div>
+  <main>
+    <div id="grid"><div class="muted">불러오는 중…</div></div>
+    <aside id="side"></aside>
+  </main>
+</div>
+<div id="toasts"></div>
+
+<script>
+  // ---------------- 기본 ----------------
+  var URL_KEY = 'bcpc_url', TOKEN_KEY = 'bcpc_token', REM_KEY = 'bcpc_remember';
+  var S = { user: null, today: '', day: '', data: null, filter: '전체', showCx: false, sel: '', ask: '', saving: 0 };
+  var DC = { days: {}, ver: '', gen: 0, busy: false, want: {}, pend: '' };   // 날짜별로 받아 둔 시간표
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function addDays(d, k) { var p = d.split('-'); var x = new Date(+p[0], +p[1] - 1, +p[2] + k); return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); }
+  function dateLabel(d) { var p = d.split('-'), x = new Date(+p[0], +p[1] - 1, +p[2]); return (+p[1]) + '월 ' + (+p[2]) + '일 (' + '일월화수목금토'[x.getDay()] + ')'; }
+  function store(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} }
+  function read(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function token() { try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function setToken(t) { try { t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+
+  /** 서버 부르기: 웹앱.서버.gs 의 doPost. 결과 data 를 돌려줌. 로그인이 끝났으면 자동 로그인 다시 시도 */
+  function api(fn, args, retried) {
+    var url = read(URL_KEY);
+    if (!url) return Promise.reject(new Error('웹앱 주소가 없습니다.'));
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args || [] }) })
+      .then(function (r) { if (!r.ok) throw new Error('서버 연결 오류 (' + r.status + ')'); return r.json(); })
+      .then(function (o) {
+        if (o.ok) return o.data;
+        if (o.error === 'LOGIN_EXPIRED' && !retried && read(REM_KEY)) {
+          return api('waResume', [read(REM_KEY)], true).then(function (r) {
+            if (!r || !r.ok) throw new Error('LOGIN_EXPIRED');
+            setToken(r.token);
+            var a = (args || []).slice(); a[0] = r.token;
+            return api(fn, a, true);
+          });
+        }
+        throw new Error(o.error || '알 수 없는 오류');
+      })
+      .catch(function (e) {
+        if (String(e.message).indexOf('LOGIN_EXPIRED') >= 0) { setToken(''); showLogin('로그인 시간이 지났습니다. 다시 로그인해 주세요.'); }
+        throw e;
+      });
+  }
+  function toast(text, good) {
+    var el = document.createElement('div');
+    el.className = 'toast' + (good ? '' : ' bad');
+    el.textContent = text;
+    var x = document.createElement('button'); x.textContent = '닫기'; x.onclick = function () { el.remove(); }; el.appendChild(x);
+    $('toasts').appendChild(el);
+    if (good) setTimeout(function () { el.remove(); }, 4000);
+  }
+
+  // ---------------- 로그인 ----------------
+  function showLogin(msg) {
+    $('app').classList.add('hidden'); $('login').classList.remove('hidden');
+    $('urlBox').classList.toggle('hidden', !!read(URL_KEY));
+    $('loginMsg').innerHTML = msg ? '<div class="msg">' + esc(msg) + '</div>' : '';
+    $('loginGo').disabled = false;
+  }
+  function changeUrl() { $('urlBox').classList.remove('hidden'); $('url').value = read(URL_KEY); }
+  function login() {
+    var u = $('url').value.trim();
+    if (!$('urlBox').classList.contains('hidden')) {
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(u)) { showLogin('웹앱 주소를 확인해 주세요. https://script.google.com/macros/s/…/exec 모양입니다.'); $('urlBox').classList.remove('hidden'); return; }
+      store(URL_KEY, u);
+    }
+    $('loginGo').disabled = true;
+    $('loginMsg').innerHTML = '<div class="muted" style="margin-top:12px">확인하는 중…</div>';
+    api('waLogin', [$('name').value.trim(), $('pw').value, $('remember').checked]).then(function (r) {
+      if (!r || !r.ok) { showLogin((r && r.msg) || '로그인하지 못했습니다.'); return; }
+      $('pw').value = '';
+      setToken(r.token);
+      store(REM_KEY, r.remember || '');
+      start(r.user);
+    }).catch(function (e) { showLogin(e.message); });
+  }
+  function logout() {
+    var rm = read(REM_KEY);
+    api('waLogout', [token(), rm]).catch(function () {});
+    setToken(''); store(REM_KEY, '');
+    showLogin('로그아웃했습니다.');
+  }
+  function boot() {
+    if (!read(URL_KEY)) { showLogin(); return; }
+    if (token()) { start(null); return; }
+    if (read(REM_KEY)) {
+      api('waResume', [read(REM_KEY)]).then(function (r) {
+        if (r && r.ok) { setToken(r.token); start(r.user); } else { store(REM_KEY, ''); showLogin(r && r.msg); }
+      }).catch(function (e) { showLogin(e.message); });
+      return;
+    }
+    showLogin();
+  }
+
+  // ---------------- 시간표 ----------------
+  function start(user) {
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+    api('waHome', [token()]).then(function (h) {
+      S.user = h.user || user; S.today = h.today;
+      $('who').textContent = S.user.role === 'admin' ? '관리자' : S.user.name;
+      if (S.user.role === 'coach' && S.filter === '전체') S.filter = S.user.name;
+      if (h.dayData) keep({ ver: h.dayData.ver, list: [h.dayData] });
+      loadDay(S.day || S.today);
+    }).catch(function (e) { if (String(e.message).indexOf('LOGIN_EXPIRED') < 0) $('grid').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; });
+  }
+  function keep(r, gen) {
+    if (!r || !r.list) return;
+    if (gen !== undefined && gen !== DC.gen) return;
+    var v = Number(r.ver) || 0, cur = Number(DC.ver) || 0;
+    if (v && cur && v < cur) return;
+    if (v && cur && v > cur) DC.days = {};
+    if (v) DC.ver = r.ver;
+    r.list.forEach(function (o) { if (o && o.day) DC.days[o.day] = { d: o, at: Date.now() }; });
+  }
+  function clearDays() { DC.days = {}; DC.ver = ''; DC.gen++; DC.busy = false; DC.want = {}; }
+  /** 앞뒤 날짜를 뒤에서 미리 받아 둠: 어제·내일·모레 먼저, 그다음 앞 3일 ~ 뒤 10일 */
+  function prefetch(day) {
+    if (DC.busy || !day) return;
+    var pick = function (ks) { return ks.map(function (k) { return addDays(day, k); }).filter(function (d) { return !DC.days[d]; }); };
+    var need = pick([-1, 1, 2]), first = need.length > 0;
+    if (!first) need = pick([-3, -2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    if (!need.length) return;
+    DC.busy = true; DC.want = {}; need.forEach(function (d) { DC.want[d] = true; });
+    var gen = DC.gen;
+    var done = function () {
+      var p = DC.pend; DC.pend = '';
+      if (p && p === S.day) { if (DC.days[p]) show(DC.days[p].d); else loadDay(p); }
+    };
+    api('waStaffDays', [token(), need]).then(function (r) {
+      if (gen !== DC.gen) { done(); return; }
+      DC.busy = false; DC.want = {};
+      keep(r, gen); done();
+      if (first) prefetch(S.day || day);
+    }).catch(function () { if (gen === DC.gen) { DC.busy = false; DC.want = {}; } done(); });
+  }
+  function loadDay(day) {
+    S.day = day; S.sel = ''; S.ask = '';
+    var c = DC.days[day];
+    if (c) {
+      show(c.d);
+      if (Date.now() - c.at < 30000) { prefetch(day); return; }
+    } else {
+      $('dayLabel').textContent = dateLabel(day); $('dayPick').value = day;
+      $('grid').innerHTML = '<div class="muted">불러오는 중…</div>';
+      if (DC.busy && DC.want[day]) { DC.pend = day; return; }   // 미리 받는 중이면 기다림
+    }
+    var before = c ? JSON.stringify(c.d.hours) : '', gen = DC.gen;
+    api('waStaffDay', [token(), day]).then(function (d) {
+      keep({ ver: d.ver, list: [d] }, gen);
+      if (S.day === d.day && (!c || JSON.stringify(d.hours) !== before)) show(d);
+      prefetch(day);
+    }).catch(function (e) { if (S.day === day && !c) $('grid').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; });
+  }
+  function go(k) { loadDay(addDays(S.day, k)); }
+  function refresh() { clearDays(); loadDay(S.day); }
+  function show(d) { S.data = d; S.day = d.day; draw(); }
+
+  /** 칸(레인): 코치별 레슨 + 트레이닝 코치별 트레이닝 + 그 밖(사용 꺼진 코치 등) */
+  function lanes(d) {
+    var out = [], seen = {};
+    d.coaches.forEach(function (c) { out.push({ key: c.name + '|레슨', coach: c.name, kind: '레슨', title: c.name }); });
+    (d.trainers || []).forEach(function (t) { out.push({ key: t + '|트레이닝', coach: t, kind: '트레이닝', title: t + ' 트레이닝' }); });
+    out.forEach(function (l) { seen[l.key] = true; });
+    var extra = false;
+    d.hours.forEach(function (h) { h.list.forEach(function (x) { if (!seen[x.coach + '|' + x.kind]) extra = true; }); });
+    if (extra) out.push({ key: '기타', coach: '', kind: '', title: '기타' });
+    if (S.filter !== '전체') out = out.filter(function (l) { return l.coach === S.filter || l.key === '기타'; });
+    return { list: out, seen: seen };
+  }
+  function draw() {
+    var d = S.data; if (!d) return;
+    $('dayLabel').textContent = dateLabel(d.day) + (d.day === d.today ? ' · 오늘' : '');
+    $('dayLabel').className = 'day' + (d.holiday ? ' holi' : '');
+    $('dayPick').value = d.day;
+    $('cxBtn').className = S.showCx ? 'on' : '';
+    $('coachBtns').innerHTML = ['전체'].concat(d.coaches.map(function (c) { return c.name; })).map(function (n) {
+      return '<button class="' + (S.filter === n ? 'on' : '') + '" onclick="S.filter=\'' + esc(n) + '\';draw()">' + esc(n) + '</button> ';
+    }).join('');
+    var L = lanes(d), nowH = new Date().getHours();
+    var html = (d.holiday ? '<div class="msg" style="margin:0 0 10px">휴무' + (d.holiday.why && d.holiday.why !== '휴무' ? ' · ' + esc(d.holiday.why) : '') + (d.holiday.work.length ? ' · ' + esc(d.holiday.work.join(', ')) + ' 근무' : '') + '</div>' : '') +
+      '<table><tr><th>시간</th>' + L.list.map(function (l) {
+        var col = (d.colors || {})[l.coach];
+        return '<th>' + (col ? '<span class="dot" style="background:' + esc(col) + '"></span>' : '') + esc(l.title) + '</th>';
+      }).join('') + '</tr>';
+    d.hours.forEach(function (h) {
+      var tr = h.train, full = h.used >= h.cap;
+      html += '<tr class="' + (d.day === d.today && h.h === nowH ? 'now' : '') + (h.allClosed && (!tr || tr.closed) ? ' closed' : '') + '"><td class="h"><b>' + pad(h.h) + ':00</b>' +
+        '<span class="cap' + (full ? ' full' : '') + '">' + (h.allClosed ? esc(h.why || '마감') : '레슨 ' + h.used + '/' + h.cap) + '</span>' +
+        (tr ? '<span class="cap' + (tr.closed || tr.used >= tr.cap ? ' full' : '') + '">트 ' + (tr.closed ? '마감' : tr.used + '/' + tr.cap) + '</span>' : '') + '</td>';
+      L.list.forEach(function (l) {
+        var items = h.list.filter(function (x) {
+          var k = x.coach + '|' + x.kind;
+          return (l.key === '기타' ? !L.seen[k] : k === l.key) && (S.showCx || x.status !== '취소');
+        });
+        var shut = l.kind === '트레이닝' ? (tr && tr.closed) : h.closed.indexOf(l.coach) >= 0;
+        html += '<td class="lane' + (shut ? ' shut' : '') + '">';
+        h.blocks.forEach(function (b) { if (b.coach === l.coach || (b.coach === '레슨 전체' && l.kind === '레슨') || (b.coach === '트레이닝' && l.kind === '트레이닝')) html += '<div class="blk">마감' + (b.reason ? ' · ' + esc(b.reason) : '') + '</div>'; });
+        items.forEach(function (x) {
+          html += '<div class="bk' + (x.status === '취소' ? ' cx' : '') + (x.cont ? ' cont' : '') + (S.sel === x.id ? ' sel' : '') + '" onclick="pick(\'' + esc(x.id) + '\')">' +
+            '<span><span class="nm">' + esc(x.name) + '</span>' + (x.cont ? ' <span class="muted">(이어서)</span>' : x.hours > 1 ? ' <span class="muted">' + x.hours + '시간</span>' : '') +
+            (l.key === '기타' ? ' <span class="muted">' + esc(x.coach) + '</span>' : '') +
+            (x.unpaid && x.status !== '취소' && !x.cont ? '<span class="tag red">결제 전</span>' : '') +
+            (x.memo ? '<br><span class="memo">' + esc(x.memo) + '</span>' : '') + '</span>' +
+            '<span class="st s-' + esc(x.status) + '">' + esc(x.status) + '</span></div>';
+        });
+        html += '</td>';
+      });
+      html += '</tr>';
+    });
+    $('grid').innerHTML = html + '</table>';
+    drawSide();
+  }
+  function find(id) {
+    var r = null, hh = null;
+    (S.data ? S.data.hours : []).forEach(function (h) { h.list.forEach(function (x) { if (x.id === id && !x.cont) { r = x; hh = h.h; } }); });
+    return r ? { x: r, h: hh } : null;
+  }
+  function pick(id) { S.sel = S.sel === id ? '' : id; S.ask = ''; draw(); }
+
+  /** 오른쪽: 고른 예약의 자세한 정보와 출결 버튼 */
+  function drawSide() {
+    var f = S.sel && find(S.sel);
+    if (!f) {
+      $('side').innerHTML = '<div class="muted">예약을 누르면 여기에서 출석·결석·취소와 메모를 바꿀 수 있어요.</div>' +
+        '<div class="keys">단축키<br>← → 전날·다음날<br>T 오늘 · R 새로 받기<br>Esc 선택 풀기</div>';
+      return;
+    }
+    var x = f.x, lane = x.kind === '트레이닝' ? x.coach + ' 트레이닝' : x.coach;
+    var b = function (s, label) {
+      var fn = (s === '결석' || s === '취소') ? 'askSt' : 'setSt';
+      return '<button class="' + (x.status === s ? 'on' : '') + '" onclick="' + fn + '(\'' + s + '\')">' + label + '</button>';
+    };
+    $('side').innerHTML = '<h2>' + esc(x.name) + '</h2>' +
+      '<div class="muted">' + dateLabel(S.data.day) + ' ' + x.time + (x.hours > 1 ? ' · ' + x.hours + '시간' : '') + ' · ' + esc(lane) + '</div>' +
+      '<div class="row">결제권: ' + (x.pass ? esc(x.pass) : x.unpaid ? '<span class="tag red">결제 전 (선예약)</span>' : '레슨권') + '</div>' +
+      '<div class="row">지금 상태: <span class="st s-' + esc(x.status) + '" style="padding:1px 8px;border-radius:10px">' + esc(x.status) + '</span></div>' +
+      '<div class="acts">' + b('출석', '출석') + b('결석', '결석') + b('취소', '취소') + b('예약', '예약으로') + '</div>' +
+      (S.ask ? '<div class="ask"><b>' + esc(x.name) + ' 예약을 ' + (S.ask === '결석' ? '결석으로 할까요?' : '취소할까요?') + '</b>' +
+        '<div class="acts"><button onclick="S.ask=\'\';drawSide()">아니요</button><button class="main" onclick="setSt(\'' + S.ask + '\')">' + S.ask + ' 처리</button></div></div>' : '') +
+      '<div class="row" style="margin-top:18px">메모</div><textarea id="memo">' + esc(x.memo) + '</textarea>' +
+      '<div class="acts"><button onclick="saveMemo()">메모 저장</button></div>';
+  }
+  function askSt(s) { S.ask = s; drawSide(); }
+
+  // ---------------- 저장 (뒤에서. 화면은 먼저 바꾸고, 실패하면 되돌림) ----------------
+  function savingBar() { $('saving').textContent = '저장 중 ' + S.saving + '건'; $('saving').classList.toggle('hidden', S.saving === 0); }
+  window.addEventListener('beforeunload', function (e) { if (S.saving > 0) { e.preventDefault(); e.returnValue = '아직 저장 중입니다.'; return e.returnValue; } });
+  function staffDo(what, fn, args, undo) {
+    S.saving++; savingBar();
+    var view = S.day;
+    api('waStaffDo', [token(), fn, args, view]).then(function (r) {
+      S.saving--; savingBar();
+      clearDays();
+      if (r && r.dayData) keep({ ver: r.dayData.ver, list: [r.dayData] });
+      if (r && r.redraw) api('waStaffAfter', [token(), r.redraw]).catch(function () {});   // 시트 출석부·스케줄은 뒤에서
+      if (r && r.ok) {
+        toast(what + ' 완료' + (r.msg ? '\n' + r.msg : ''), true);
+        if (r.dayData && S.day === r.dayData.day) show(r.dayData);
+      } else { if (undo) undo(); toast(what + ' 저장 안 됨\n' + ((r && r.msg) || ''), false); }
+    }).catch(function (e) {
+      S.saving--; savingBar();
+      if (undo) undo();
+      toast(what + ' 저장 안 됨\n' + e.message, false);
+    });
+  }
+  function setSt(s) {
+    var f = find(S.sel); if (!f) return;
+    var x = f.x, old = x.status, id = x.id;
+    if (old === s) { S.ask = ''; drawSide(); return; }
+    x.status = s; S.ask = ''; draw();
+    staffDo(x.name + ' ' + (s === '예약' ? '예약으로 되돌리기' : s), 'waStaffStatus', [id, s], function () {
+      var g = find(id); if (g) { g.x.status = old; draw(); }
+    });
+  }
+  function saveMemo() {
+    var f = find(S.sel); if (!f) return;
+    var x = f.x, old = x.memo, v = $('memo').value, id = x.id;
+    x.memo = v; draw();
+    staffDo(x.name + ' 메모 저장', 'waStaffMemo', [id, v], function () { var g = find(id); if (g) { g.x.memo = old; draw(); } });
+  }
+
+  // 단축키
+  document.addEventListener('keydown', function (e) {
+    if ($('app').classList.contains('hidden') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if (e.key === 'ArrowLeft') go(-1);
+    else if (e.key === 'ArrowRight') go(1);
+    else if (e.key === 't' || e.key === 'T') loadDay(S.today);
+    else if (e.key === 'r' || e.key === 'R') refresh();
+    else if (e.key === 'Escape') { S.sel = ''; S.ask = ''; draw(); }
+  });
+  boot();
+</script>
+</body>
+</html>
