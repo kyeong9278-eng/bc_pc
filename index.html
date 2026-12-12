@@ -151,6 +151,11 @@
   #expForm label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 3px; }
   #expForm input { width: 100%; }
   #expList { flex: 1; }
+  .info { background: #eef7ee; border: 1px solid #bfe3c4; border-radius: 10px; padding: 12px 14px; margin-top: 12px; line-height: 1.7; }
+  .info.warn { background: #fff8e6; border-color: #f2d58a; }
+  #expList tr.go { cursor: pointer; }
+  #expList tr.go:hover td { background: #f5f7fb; }
+  #expList tr.edit td { background: #fff7f8; }
   #ask { position: fixed; inset: 0; background: rgba(11,29,58,.35); display: flex; align-items: center; justify-content: center; z-index: 30; }
   #ask .box { background: #fff; border-radius: 14px; padding: 22px; width: 420px; box-shadow: 0 8px 32px rgba(0,0,0,.2); }
   #ask .tx { white-space: pre-line; margin: 8px 0 16px; }
@@ -222,18 +227,18 @@
     <div id="schGrid"><div class="muted">불러오는 중…</div></div>
   </div>
   <div id="expView" class="hidden">
-    <div id="expForm" class="card"><h2>지출 등록</h2>
+    <div id="expForm" class="card"><h2 id="exTitle">지출 등록</h2>
       <label>구분</label><div class="acts" id="exKind"><button class="on" data-k="클리닉지출" onclick="pickKind(this)">클리닉지출</button><button data-k="마스터지출" onclick="pickKind(this)">마스터지출</button></div>
-      <label>날짜</label><input type="date" id="exDay">
+      <label>날짜</label><input type="date" id="exDay"><div id="exDayNote" class="muted hidden" style="font-size:12px;margin-top:3px">날짜는 고칠 수 없어요 (시트 지출 탭에서)</div>
       <label>항목</label><input type="text" id="exItem" placeholder="예: 12월 관리비">
       <label>금액 (원)</label><input type="text" id="exAmt" inputmode="numeric" placeholder="예: 150000" onkeydown="if(event.key==='Enter')doExp()">
       <label>내용</label><input type="text" id="exMemo" placeholder="선택" onkeydown="if(event.key==='Enter')doExp()">
-      <div class="acts" style="margin-top:14px"><button class="main" onclick="doExp()">지출 등록</button></div>
+      <div class="acts" style="margin-top:14px"><button class="main" id="exGo" onclick="doExp()">지출 등록</button><button id="exCancel" class="hidden" onclick="expEditEnd()">취소</button></div>
     </div>
     <div id="expList"><div class="muted">불러오는 중…</div></div>
   </div>
   <div id="memView" class="hidden">
-    <div id="memList"><input type="text" id="memQ" placeholder="이름 검색 ( / )" oninput="drawMemList()"><div id="memItems" class="muted">불러오는 중…</div></div>
+    <div id="memList"><button style="width:100%;margin-bottom:8px" onclick="openAddMember()">＋ 회원 등록</button><input type="text" id="memQ" placeholder="이름 검색 ( / )" oninput="drawMemList()"><div id="memItems" class="muted">불러오는 중…</div></div>
     <div id="memBody"><div class="muted">왼쪽에서 회원을 고르세요.</div></div>
   </div>
 </div>
@@ -737,7 +742,7 @@
   function schDay(day) { view('day'); loadDay(day); }
 
   // ---------------- 지출 (관리자만. 서버 waStaffExpenses·waStaffAddExpense 도 관리자만) ----------------
-  var EX = { ym: '', data: null, gen: 0 };
+  var EX = { ym: '', data: null, gen: 0, edit: '', keepDay: '' };
   function won(n) { return Number(n || 0).toLocaleString() + '원'; }
   function loadExp(ym) {
     EX.ym = ym;
@@ -762,9 +767,26 @@
       (x.totals['구분 없음'] ? '<div class="muted" style="margin-top:6px">구분 없음 ' + won(x.totals['구분 없음']) + ' (시트 지출 탭에서 구분을 채워 주세요)</div>' : '') + '</div>' +
       '<div class="card">' + (x.list.length ? '<table class="list"><tr><th>날짜</th><th>구분</th><th>항목</th><th style="text-align:right">금액</th><th>내용</th></tr>' +
         x.list.map(function (e) {
-          return '<tr><td>' + dateLabel(e.date) + '</td><td>' + esc(e.kind || '구분 없음') + '</td><td>' + esc(e.item) + '</td><td style="text-align:right">' + won(e.amount) + '</td><td>' + esc(e.memo) + '</td></tr>';
+          return '<tr class="' + (e.id ? 'go' : '') + (EX.edit === e.id && e.id ? ' edit' : '') + '"' + (e.id ? ' title="눌러서 고치기" onclick="expEdit(\'' + esc(e.id) + '\')"' : '') + '><td>' + dateLabel(e.date) + '</td><td>' + esc(e.kind || '구분 없음') + '</td><td>' + esc(e.item) + '</td><td style="text-align:right">' + won(e.amount) + '</td><td>' + esc(e.memo) + '</td></tr>';
         }).join('') + '</table>' : '<div class="muted">이 달 지출이 없습니다.</div>') +
-      '<div class="muted" style="font-size:12px;margin-top:10px">고치거나 지우는 일은 시트 지출 탭에서 해 주세요.</div></div>';
+      '<div class="muted" style="font-size:12px;margin-top:10px">줄을 누르면 구분·항목·금액·내용을 고칠 수 있어요. 날짜를 바꾸거나 지우는 일은 시트 지출 탭에서 해 주세요.</div></div>';
+  }
+  /** 지출 고치기: 줄을 누르면 왼쪽 칸이 「지출 고치기」로 바뀜 */
+  function expEdit(id) {
+    var e = (EX.data && EX.data.list || []).filter(function (x) { return x.id === id; })[0]; if (!e) return;
+    EX.edit = id; EX.keepDay = $('exDay').value;
+    $('exTitle').textContent = '지출 고치기'; $('exGo').textContent = '고친 내용 저장'; $('exCancel').classList.remove('hidden');
+    $('exDay').value = e.date; $('exDay').disabled = true; $('exDayNote').classList.remove('hidden');
+    Array.prototype.forEach.call($('exKind').children, function (x) { x.classList.toggle('on', x.getAttribute('data-k') === (e.kind || '클리닉지출')); });
+    $('exItem').value = e.item; $('exAmt').value = e.amount; $('exMemo').value = e.memo;
+    drawExp(EX.data); $('exItem').focus();
+  }
+  function expEditEnd() {
+    EX.edit = '';
+    $('exTitle').textContent = '지출 등록'; $('exGo').textContent = '지출 등록'; $('exCancel').classList.add('hidden');
+    $('exDay').disabled = false; $('exDayNote').classList.add('hidden'); $('exDay').value = EX.keepDay || S.today;
+    $('exItem').value = ''; $('exAmt').value = ''; $('exMemo').value = '';
+    if (EX.data) drawExp(EX.data);
   }
   function pickKind(b) { Array.prototype.forEach.call($('exKind').children, function (x) { x.classList.toggle('on', x === b); }); }
   function doExp() {
@@ -773,6 +795,13 @@
     if (!item) { toast('항목을 적어 주세요.', false); $('exItem').focus(); return; }
     if (!amt || +amt <= 0) { toast('금액을 넣어 주세요.', false); $('exAmt').focus(); return; }
     var memo = $('exMemo').value;
+    if (EX.edit) {   // 고치기
+      var eid = EX.edit; expEditEnd();
+      staffDo('지출 고치기 ' + item, 'waStaffEditExpense', [eid, k, item, amt, memo], null, null, function (r) {
+        if (r.exp && S.view === 'exp' && r.exp.ym === EX.ym) drawExp(r.exp); else if (S.view === 'exp') loadExp(EX.ym);
+      });
+      return;
+    }
     $('exItem').value = ''; $('exAmt').value = ''; $('exMemo').value = ''; $('exItem').focus();   // 구분·날짜는 그대로 (이어서 넣기 편하게)
     staffDo('지출 등록 ' + k + ' ' + item + ' ' + won(amt), 'waStaffAddExpense', [day, k, item, amt, memo], function () {
       $('exItem').value = item; $('exAmt').value = amt; $('exMemo').value = memo;   // 실패하면 적은 내용을 되살림
@@ -835,7 +864,7 @@
       (m.phone ? '<div class="muted">' + esc(m.phone) + '</div>' : '') + (m.memo ? '<div class="muted" style="margin-top:4px">메모: ' + esc(m.memo) + '</div>' : '') +
       '<div class="nums" style="margin-top:12px"><div class="num"><b>' + esc(m.remain) + '</b><span>남은 회수</span></div><div class="num"><b>' + esc(m.avail) + '</b><span>예약 가능 회수</span></div>' +
       (m.passes || []).map(function (p) { return '<div class="num"><b>' + esc(p.left) + '</b><span>' + esc(p.label) + ' 남은 회수 · 예약 가능 ' + esc(p.avail) + '</span></div>'; }).join('') +
-      '</div>' + (isAdmin() ? '<div class="acts" style="margin-top:12px"><button onclick="openPay()">＋ 결제 등록</button></div>' : '') + '</div>' +
+      '</div><div class="acts" style="margin-top:12px"><button onclick="openWalkIn()">당일레슨</button>' + (isAdmin() ? '<button onclick="openPay()">＋ 결제 등록</button>' : '') + '</div></div>' +
       '<div id="payCard"></div>' +
       '<div class="cols"><div class="card"><h2>앞으로 예약 <span class="muted" style="font-weight:400">' + future.length + '건</span></h2>' + bkTable(future, '') + '</div>' +
       '<div class="card"><h2>지난 예약 <span class="muted" style="font-weight:400">최근 ' + past.length + '건</span></h2>' + bkTable(past, 'past') + '</div></div>';
@@ -904,6 +933,63 @@
     var what = '결제 등록 ' + m.name + ' ' + item + ' ' + cnt + '회 ' + Number(amt).toLocaleString() + '원';
     $('payCard').innerHTML = '';
     staffDo(what, 'waStaffPay', args, null, null, function () { if (S.view === 'mem') { loadMembers(); if (M.sel === m.id) openMember(m.id); } });
+  }
+
+  // ---------------- 회원 등록 (관리자·코치) ----------------
+  var GROUPS = ['초등부', '중등부', '고등부', '개인', '취미반', '기타'];
+  function openAddMember() {
+    if (S.view !== 'mem') view('mem');
+    M.sel = ''; drawMemList();
+    $('memBody').innerHTML = '<div class="card" id="payCard" style="max-width:560px"><h2>회원 등록</h2>' +
+      '<div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+      '<div><label>이름</label><input type="text" id="amName" style="width:100%"></div>' +
+      '<div><label>전화번호</label><input type="text" id="amPhone" placeholder="010-0000-0000" style="width:100%"></div>' +
+      '<div><label>구분</label><select id="amGroup" style="width:100%">' + GROUPS.map(function (g) { return '<option>' + g + '</option>'; }).join('') + '</select></div>' +
+      '<div><label>메모</label><input type="text" id="amMemo" placeholder="선택" style="width:100%" onkeydown="if(event.key===\'Enter\')doAddMember()"></div></div>' +
+      '<div class="info">전화번호 <b>뒷 4자리</b>가 회원 웹앱 로그인 비밀번호가 됩니다 (이름 + 뒷 4자리).<br>등록하면 바로 이 회원 화면이 열리고, <b>당일레슨</b>·결제 등록을 이어서 할 수 있어요.</div>' +
+      '<div class="acts" style="margin-top:12px"><button class="main" onclick="doAddMember()">회원 등록</button></div></div>';
+    $('amName').focus();
+  }
+  function doAddMember() {
+    var name = $('amName').value.trim(), phone = $('amPhone').value.trim(), group = $('amGroup').value, memo = $('amMemo').value;
+    if (!name) { toast('이름을 적어 주세요.', false); $('amName').focus(); return; }
+    if (phone && phone.replace(/\D/g, '').length < 4) { toast('전화번호를 확인해 주세요.', false); $('amPhone').focus(); return; }
+    $('memBody').innerHTML = '<div class="muted">회원 등록 중…</div>';
+    var go = function (force) {
+      staffDo('회원 등록 ' + name, 'waStaffAddMember', [name, phone, group, memo, force], function () { if (S.view === 'mem' && !M.sel) { openAddMember(); $('amName').value = name; $('amPhone').value = phone; $('amGroup').value = group; $('amMemo').value = memo; } },
+        force ? null : function () { go(true); },
+        function (r) { M.stale = true; loadMembers(function () { if (r.memberId) openMember(r.memberId); }); });
+    };
+    go(false);
+  }
+
+  // ---------------- 당일레슨: 오늘 고른 시간에 바로 「출석」으로 (결제 전이어도 됨) ----------------
+  function openWalkIn() {
+    var m = M.data; if (!m) return;
+    var d = S.data || (DC.days[S.today] && DC.days[S.today].d), tr = (d && d.trainers) || [], nowH = new Date().getHours();
+    var coaches = (d && d.coaches) || [], sel = S.user && S.user.role === 'coach' ? S.user.name : '';
+    $('payCard').innerHTML = '<div class="card"><h2>당일레슨 · ' + esc(m.name) + '</h2>' +
+      '<div class="muted">오늘 ' + dateLabel(S.today) + ' · 고른 시간에 바로 <b>출석</b>으로 저장합니다</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">' +
+      '<div><label>시간</label><select id="wiHour">' + hourOpts(Math.min(23, Math.max(6, nowH))) + '</select></div>' +
+      '<div><label>코치</label><select id="wiCoach">' + coaches.map(function (c) { return '<option' + (c.name === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label>종류</label><select id="wiKind"><option>레슨</option>' + (tr.length ? '<option>트레이닝</option>' : '') + '</select></div>' +
+      '<div><label>시간 수</label><select id="wiHours"><option>1</option><option>2</option><option>3</option></select></div>' +
+      '<div style="grid-column:span 4"><label>메모</label><input id="wiMemo" placeholder="선택" style="width:100%"></div></div>' +
+      '<div class="info"><b>✅ 결제 전이어도 괜찮아요.</b><br>당일레슨을 먼저 출석으로 잡고 <b>나중에 결제를 등록하면</b>, 이 레슨이 그 결제권에 <b>자동으로 연결되어 회수가 빠집니다.</b></div>' +
+      '<div class="info warn"><b>⚠️ 결제권 종류는 이 레슨 코치에 맞게</b> 골라 주세요.<br>예) 문코치 레슨 → 문코치 전용권 또는 통합권 · 일반 「레슨권」은 레슨권 코치(차코치·최코치) 레슨에만 연결돼요.</div>' +
+      '<div class="acts" style="margin-top:12px"><button class="main" onclick="doWalkIn()">당일레슨 출석 저장</button><button onclick="$(\'payCard\').innerHTML=\'\'">닫기</button></div></div>';
+    if (!coaches.length) $('payCard').innerHTML = '<div class="msg">코치 목록을 아직 못 받았어요. 시간표 탭을 한 번 연 뒤 다시 눌러 주세요.</div>';
+  }
+  function doWalkIn() {
+    var m = M.data, hour = $('wiHour').value, coach = $('wiCoach').value, kind = $('wiKind').value, hours = $('wiHours').value, memo = $('wiMemo').value;
+    $('payCard').innerHTML = '';
+    var what = '당일레슨 ' + m.name + ' ' + pad(+hour) + ':00 ' + coach + (kind === '트레이닝' ? ' 트레이닝' : '');
+    var go = function (force) {
+      staffDo(what, 'waStaffBook', [m.id, S.today, hour, coach, hours, memo, force, kind, '', '출석'], null, force ? null : function () { go(true); },
+        function () { if (S.view === 'mem' && M.sel === m.id) openMember(m.id); });
+    };
+    go(false);
   }
 
   /** 예약 기록을 누르면 그 날 시간표로 가서 그 예약을 골라 둠 */
