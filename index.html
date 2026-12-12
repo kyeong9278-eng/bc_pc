@@ -123,6 +123,8 @@
   #side .sec { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
   td.h { cursor: pointer; }
   td.h:hover { background: #f5f7fb; }
+  td.h .hob { display: block; font-size: 11px; color: #e69138; line-height: 1.4; }
+  td.h .hob.g { color: #999; }
   td.h .mk { display: none; font-size: 11px; color: var(--red); margin-top: 2px; }
   td.h:hover .mk { display: block; }
   .blk button { font-size: 11px; padding: 0 6px; margin-left: 4px; color: var(--red); border-color: #f3c4cb; }
@@ -148,7 +150,8 @@
   /* 통합 현황 (관리자) */
   #smWrap { padding: 14px 20px 60px; overflow: auto; }
   #smGrid table { width: auto; border-radius: 0; table-layout: auto; }
-  #smGrid td { font-size: 12px; padding: 3px 7px; border-bottom: 1px solid #eceff4; border-right: 1px solid #eceff4; white-space: pre-line; min-width: 62px; vertical-align: middle; }
+  #smGrid td { font-size: 12px; padding: 3px 7px; border-bottom: 1px solid #eceff4; border-right: 1px solid #eceff4; white-space: nowrap; min-width: 62px; vertical-align: middle; }
+  #smGrid td.ml { white-space: pre-line; }
   #smGrid td.e { min-width: 30px; }
   #smGrid td.ym { background: #fff2cc; }
   #smGrid td.rn { text-align: right; }
@@ -211,7 +214,7 @@
 <div id="app" class="hidden">
   <header>
     <span class="brand">BASEBALL CLINIC</span>
-    <nav><button id="navDay" class="on" onclick="view('day')">시간표 · 출결</button><button id="navSch" onclick="view('sch')">스케줄</button><button id="navMem" onclick="view('mem')">회원조회 - 결제</button><button id="navSm" class="hidden" onclick="view('sm')">통합 현황</button><button id="navExp" class="hidden" onclick="view('exp')">지출</button><button id="navHelp" onclick="view('help')">PC 설명서</button><button id="navApp" onclick="view('apphelp')">웹앱 설명서</button></nav>
+    <nav><button id="navDay" class="on" onclick="view('day')">시간표 · 출결</button><button id="navSch" onclick="view('sch')">스케줄</button><button id="navMem" onclick="view('mem')">회원조회 · 결제</button><button id="navSm" class="hidden" onclick="view('sm')">통합 현황</button><button id="navExp" class="hidden" onclick="view('exp')">지출</button><button id="navHelp" onclick="view('help')">PC 설명서</button><button id="navApp" onclick="view('apphelp')">웹앱 설명서</button></nav>
     <span id="saving" class="hidden"></span>
     <span id="loadState" style="font-size:12px;opacity:.75;margin-left:8px"></span>
     <span class="who" id="who"></span>
@@ -242,7 +245,7 @@
       <button onclick="loadSch(mondayOf(S.today))">이번 주</button>
       <span class="sp"></span>
       <span id="schCoach"></span>
-      <button onclick="clearDays();SC.hob={};loadSch(SC.monday)">새로 받기</button>
+      <button onclick="clearDays();SC.hob={};HB={};loadSch(SC.monday)">새로 받기</button>
     </div>
     <div class="muted" style="padding:8px 20px 0;font-size:12px">4주 보기 · ✓ 출석 ✕ 결석 · (트) 트레이닝 · 주황 = 야구교실 · 칸을 누르면 그 날 시간표로</div>
     <div id="schGrid"><div class="muted">불러오는 중…</div></div>
@@ -439,7 +442,7 @@
     }).catch(function (e) { if (S.day === day && !c) $('grid').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; });
   }
   function go(k) { loadDay(addDays(S.day, k)); }
-  function refresh() { clearDays(); loadDay(S.day); }
+  function refresh() { clearDays(); HB = {}; loadDay(S.day); }
   function show(d) { S.data = d; S.day = d.day; draw(); }
 
   /** 칸(레인): 코치별 레슨 + 트레이닝 코치별 트레이닝 + 그 밖(사용 꺼진 코치 등) */
@@ -463,7 +466,7 @@
     $('coachBtns').innerHTML = ['전체'].concat(d.coaches.map(function (c) { return c.name; })).map(function (n) {
       return '<button class="' + (S.filter === n ? 'on' : '') + '" onclick="S.filter=\'' + esc(n) + '\';draw()">' + esc(n) + '</button> ';
     }).join('');
-    var L = lanes(d), nowH = new Date().getHours();
+    var L = lanes(d), nowH = new Date().getHours(), hob = dayHob(d.day);
     S.lanes = L.list;
     var html = (d.holiday ? '<div class="msg" style="margin:0 0 10px">휴무' + (d.holiday.why && d.holiday.why !== '휴무' ? ' · ' + esc(d.holiday.why) : '') + (d.holiday.work.length ? ' · ' + esc(d.holiday.work.join(', ')) + ' 근무' : '') + '</div>' : '') +
       '<table><tr><th>시간</th>' + L.list.map(function (l) {
@@ -474,7 +477,8 @@
       var tr = h.train, full = h.used >= h.cap;
       html += '<tr class="' + (d.day === d.today && h.h === nowH ? 'now' : '') + (h.allClosed && (!tr || tr.closed) ? ' closed' : '') + '"><td class="h" title="눌러서 이 시간 마감" onclick="openBlock(' + h.h + ')"><b>' + pad(h.h) + ':00</b>' +
         '<span class="cap' + (full ? ' full' : '') + '">' + (h.allClosed ? esc(h.why || '마감') : '레슨 ' + h.used + '/' + h.cap) + '</span>' +
-        (tr ? '<span class="cap' + (tr.closed || tr.used >= tr.cap ? ' full' : '') + '">트 ' + (tr.closed ? '마감' : tr.used + '/' + tr.cap) + '</span>' : '') + '<span class="mk">＋ 마감</span></td>';
+        (tr ? '<span class="cap' + (tr.closed || tr.used >= tr.cap ? ' full' : '') + '">트 ' + (tr.closed ? '마감' : tr.used + '/' + tr.cap) + '</span>' : '') +
+        (hob[d.day + '|' + h.h] || []).map(function (x) { return '<span class="hob' + (x.c === '#999999' ? ' g' : '') + '">' + esc(x.t) + '</span>'; }).join('') + '<span class="mk">＋ 마감</span></td>';
       L.list.forEach(function (l, li) {
         var items = h.list.filter(function (x) {
           var k = x.coach + '|' + x.kind;
@@ -590,8 +594,8 @@
 
   // ---------------- 한 번 더 묻기 (여러 건이 와도 하나씩) ----------------
   var ASKS = [];
-  function askQ(text, yes, no) { ASKS.push({ text: text, yes: yes, no: no }); if (ASKS.length === 1) askShow(); }
-  function askShow() { var q = ASKS[0]; if (!q) { $('ask').classList.add('hidden'); return; } $('askText').textContent = q.text; $('ask').classList.remove('hidden'); $('askYes').focus(); }
+  function askQ(text, yes, no, label) { ASKS.push({ text: text, yes: yes, no: no, label: label }); if (ASKS.length === 1) askShow(); }
+  function askShow() { var q = ASKS[0]; if (!q) { $('ask').classList.add('hidden'); return; } $('askText').textContent = q.text; $('askYes').textContent = q.label || '그래도 저장'; $('ask').classList.remove('hidden'); $('askYes').focus(); }
   function askAnswer(yes) { var q = ASKS.shift(); $('ask').classList.add('hidden'); if (q) { if (yes) q.yes(); else if (q.no) q.no(); } askShow(); }
 
   // ---------------- 예약 넣기 (대리 예약) · 시간·코치 바꾸기 ----------------
@@ -695,11 +699,12 @@
     S.form = null; drawSide();
     staffDo(what, 'waStaffBlock', [day, hs, coach, why]);
   }
-  function unblock(id, label) { staffDo('마감 풀기 ' + label, 'waStaffUnblock', [id]); }
+  /** 마감 풀기: 확인 창에서 「마감 풀기」를 한 번 더 눌러야 풀림 (2026-12-12 대표 요청) */
+  function unblock(id, label) { askQ(label + ' 마감을 풀까요?\n풀면 그 시간에 다시 예약을 받을 수 있어요.', function () { staffDo('마감 풀기 ' + label, 'waStaffUnblock', [id]); }, null, '마감 풀기'); }
 
   // ---------------- 모두 미리 받기 (로그인·새로고침 때, 저장한 뒤) ----------------
   //  순서: 오늘 → 어제·내일·모레 → 4주 스케줄·야구교실 → 회원 목록·모든 회원 정보 → (관리자) 결제권 목록·이번 달 지출·통합 현황
-  var MD = { map: null, stale: true, ver: '' };   // 모든 회원의 자세한 정보 (회원조회 - 결제)
+  var MD = { map: null, stale: true, ver: '' };   // 모든 회원의 자세한 정보 (회원조회 · 결제)
   var AL = { busy: false, t0: Date.now(), done: false };
   function allPrefetch() {
     if (AL.busy || !S.user) return;
@@ -723,6 +728,17 @@
 
   // ---------------- 스케줄 (시트 스케줄 탭과 같은 4주 보기) ----------------
   var SC = { monday: '', filter: '전체', hob: {}, gen: 0, inflight: {}, timer: 0 };
+  /** 시간표 · 출결의 야구교실(취미반) 줄: 스케줄에서 받아 둔 4주 것을 쓰고, 없으면 그 날만 받음 (서버 waStaffHobby) */
+  var HB = {};
+  function dayHob(day) {
+    var w = SC.hob[mondayOf(day)];
+    if (w) return w;
+    if (HB[day]) return HB[day] === 'wait' ? {} : HB[day];
+    HB[day] = 'wait';
+    api('waStaffHobby', [token(), day, day]).then(function (h) { HB[day] = h || {}; }).catch(function () { HB[day] = {}; })
+      .then(function () { if (S.view === 'day' && S.data && S.data.day === day && Object.keys(HB[day]).length) draw(); });
+    return {};
+  }
   function mondayOf(d) { var p = d.split('-'), x = new Date(+p[0], +p[1] - 1, +p[2]); return addDays(d, -((x.getDay() + 6) % 7)); }
   function schGo(k) { loadSch(addDays(SC.monday, k)); }
   function schDays(monday) { var a = []; for (var k = 0; k < 28; k++) a.push(addDays(monday, k)); return a; }
@@ -849,17 +865,22 @@
         for (var r2 = r + 1; r2 < V.length && V[r2][c] !== ''; r2++) if (V[r2][c] === yr) for (var k = 0; k < 4; k++) hi[r2 + ',' + (c + k)] = 1;
       });
     });
+    // 시트처럼: 왼쪽 정렬 글자는 오른쪽 빈칸(글자·배경 없음)으로 넘쳐 보이게 → 그 빈칸들을 합쳐 한 칸(colspan)으로
+    var free = function (r, c) { return V[r][c] === '' && !x.bg[r][c] && !hi[r + ',' + c]; };
     var h = '<table>';
     V.forEach(function (row, r) {
       h += '<tr>';
-      row.forEach(function (t, c) {
-        var bg = x.bg[r][c], cls = [];
+      for (var c = 0; c < row.length; c++) {
+        var t = row[c], bg = x.bg[r][c], cls = [], span = 1;
+        if (t !== '' && t.indexOf('\n') < 0 && !x.al[r][c]) while (c + span < row.length && free(r, c + span)) span++;
+        if (t.indexOf('\n') >= 0) cls.push('ml');
         if (hi[r + ',' + c] && (!bg || bg === '#f3f3f3')) cls.push('ym');
         if (x.al[r][c] === 'r') cls.push('rn'); else if (x.al[r][c] === 'c') cls.push('cn');
         if (t === '' && !bg) cls.push('e');
         var st = (bg && cls.indexOf('ym') < 0 ? 'background:' + bg + ';' : '') + (x.b[r][c] ? 'font-weight:700;' : '') + (x.fc[r][c] ? 'color:' + x.fc[r][c] + ';' : '');
-        h += '<td' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + (st ? ' style="' + st + '"' : '') + '>' + esc(t) + '</td>';
-      });
+        h += '<td' + (span > 1 ? ' colspan="' + span + '"' : '') + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + (st ? ' style="' + st + '"' : '') + '>' + esc(t) + '</td>';
+        c += span - 1;
+      }
       h += '</tr>';
     });
     $('smGrid').innerHTML = h + '</table>';
@@ -958,7 +979,7 @@
       ['h-sch', '스케줄 (4주)', '<ul><li>시트 「스케줄」 탭과 같은 4주 보기예요 (월요일 시작).</li><li>이름은 코치 색, ✓ 출석, ✕ 결석, (트) 트레이닝. 취소는 안 보여요.</li>' +
         '<li>회색 날 = 하루 휴무, 「마감」·「문코치 마감」 = 시간 마감, 「정원 1」 = 그 시간 정원 1명. 주황 = 야구교실(취미반·등원·하원).</li>' +
         '<li>오늘은 노란 머리, 지금 시간 칸은 초록. ◀ ▶ 주 넘기기, 「이번 주」, 코치 버튼으로 걸러 보기.</li><li><b>칸을 누르면 그 날 시간표</b>로 가요.</li></ul>'],
-      ['h-mem', '회원조회 - 결제', '<h3>회원 찾기</h3><ul><li>왼쪽 검색 칸(키보드 <kbd>/</kbd>)에 이름을 치면 바로 걸러져요. 숫자 = 남은 회수 / 예약 가능 회수.</li>' +
+      ['h-mem', '회원조회 · 결제', '<h3>회원 찾기</h3><ul><li>왼쪽 검색 칸(키보드 <kbd>/</kbd>)에 이름을 치면 바로 걸러져요. 숫자 = 남은 회수 / 예약 가능 회수.</li>' +
         '<li>회원을 누르면 회수·결제권별 남은 회수·앞으로/지난 예약·결제 내역' + (A ? '·전화번호' : '(코치는 자기가 받은 결제만)') + '이 보여요. 예약 줄을 누르면 그 날 시간표로 가요.</li></ul>' +
         '<h3>회원 등록</h3><ol><li>왼쪽 위 「＋ 회원 등록」.</li><li>이름·전화번호·구분·메모를 넣고 「회원 등록」. 전화번호 <b>뒷 4자리</b>가 회원 웹앱 비밀번호가 돼요.</li><li>같은 이름이 있으면 한 번 묻습니다. 등록하면 그 회원 화면이 바로 열려요.</li></ol>' +
         '<h3>당일레슨 (방문해서 바로 레슨)</h3><ol><li>회원 화면의 「당일레슨」.</li><li>시간·코치·종류·시간 수를 고르고 「당일레슨 출석 저장」 → 오늘 그 시간에 <b>출석</b>으로 바로 저장돼요.</li>' +
