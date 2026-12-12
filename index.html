@@ -86,6 +86,33 @@
   #side textarea { width: 100%; min-height: 60px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; }
   .keys { font-size: 12px; color: var(--muted); margin-top: 24px; line-height: 1.7; }
 
+  /* 위쪽 메뉴 */
+  header nav { display: flex; gap: 6px; margin-left: 12px; }
+  header nav button.on { background: #fff; color: var(--navy); border-color: #fff; font-weight: 700; }
+
+  /* 회원 조회 */
+  #memView { display: flex; align-items: flex-start; min-height: calc(100vh - 54px); }
+  #memList { width: 300px; flex: none; background: #fff; border-right: 1px solid var(--line); padding: 14px; position: sticky; top: 54px; height: calc(100vh - 54px); overflow-y: auto; }
+  #memList input { width: 100%; margin-bottom: 10px; }
+  .mi { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .mi:hover { background: #f0f2f7; }
+  .mi.sel { background: var(--navy); color: #fff; }
+  .mi.sel .muted { color: #c9d0de; }
+  #memBody { flex: 1; padding: 18px 24px 60px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 17px; color: var(--navy); }
+  .nums { display: flex; gap: 12px; flex-wrap: wrap; }
+  .num { background: var(--bg); border-radius: 10px; padding: 10px 16px; min-width: 120px; }
+  .num b { display: block; font-size: 22px; color: var(--navy); }
+  .num span { font-size: 12px; color: var(--muted); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  table.list { border: none; border-radius: 0; }
+  table.list th { position: static; background: none; border-right: none; font-size: 12px; color: var(--muted); }
+  table.list td { border-right: none; }
+  table.list tr.go { cursor: pointer; }
+  table.list tr.go:hover td { background: #f5f7fb; }
+  table.list tr.past td { color: var(--muted); }
+
   /* 알림 */
   #toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 20; }
   .toast { background: var(--navy); color: #fff; padding: 10px 14px; border-radius: 10px; max-width: 380px; white-space: pre-line; box-shadow: 0 4px 16px rgba(0,0,0,.15); }
@@ -116,11 +143,13 @@
 <!-- 시간표 -->
 <div id="app" class="hidden">
   <header>
-    <span class="brand">BASEBALL CLINIC</span><b>시간표 · 출결</b>
+    <span class="brand">BASEBALL CLINIC</span>
+    <nav><button id="navDay" class="on" onclick="view('day')">시간표 · 출결</button><button id="navMem" onclick="view('mem')">회원 조회</button></nav>
     <span id="saving" class="hidden"></span>
     <span class="who" id="who"></span>
     <button onclick="logout()">로그아웃</button>
   </header>
+  <div id="dayView">
   <div class="bar">
     <button onclick="go(-1)" title="전날 (←)">◀</button>
     <span class="day" id="dayLabel"></span>
@@ -136,13 +165,19 @@
     <div id="grid"><div class="muted">불러오는 중…</div></div>
     <aside id="side"></aside>
   </main>
+  </div>
+  <div id="memView" class="hidden">
+    <div id="memList"><input type="text" id="memQ" placeholder="이름 검색 ( / )" oninput="drawMemList()"><div id="memItems" class="muted">불러오는 중…</div></div>
+    <div id="memBody"><div class="muted">왼쪽에서 회원을 고르세요.</div></div>
+  </div>
 </div>
 <div id="toasts"></div>
 
 <script>
   // ---------------- 기본 ----------------
   var URL_KEY = 'bcpc_url', TOKEN_KEY = 'bcpc_token', REM_KEY = 'bcpc_remember';
-  var S = { user: null, today: '', day: '', data: null, filter: '전체', showCx: false, sel: '', ask: '', saving: 0 };
+  var S = { user: null, today: '', day: '', data: null, filter: '전체', showCx: false, sel: '', ask: '', saving: 0, view: 'day' };
+  var M = { list: null, stale: false, busy: false, sel: '', data: null };   // 회원 조회
   var DC = { days: {}, ver: '', gen: 0, busy: false, want: {}, pend: '' };   // 날짜별로 받아 둔 시간표
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -371,6 +406,7 @@
       '<div class="row">결제권: ' + (x.pass ? esc(x.pass) : x.unpaid ? '<span class="tag red">결제 전 (선예약)</span>' : '레슨권') + '</div>' +
       '<div class="row">지금 상태: <span class="st s-' + esc(x.status) + '" style="padding:1px 8px;border-radius:10px">' + esc(x.status) + '</span></div>' +
       '<div class="acts">' + b('출석', '출석') + b('결석', '결석') + b('취소', '취소') + b('예약', '예약으로') + '</div>' +
+      (x.memberId ? '<div class="acts"><button onclick="openMember(\'' + esc(x.memberId) + '\')">회원 보기</button></div>' : '') +
       (S.ask ? '<div class="ask"><b>' + esc(x.name) + ' 예약을 ' + (S.ask === '결석' ? '결석으로 할까요?' : '취소할까요?') + '</b>' +
         '<div class="acts"><button onclick="S.ask=\'\';drawSide()">아니요</button><button class="main" onclick="setSt(\'' + S.ask + '\')">' + S.ask + ' 처리</button></div></div>' : '') +
       '<div class="row" style="margin-top:18px">메모</div><textarea id="memo">' + esc(x.memo) + '</textarea>' +
@@ -386,7 +422,7 @@
     var view = S.day;
     api('waStaffDo', [token(), fn, args, view]).then(function (r) {
       S.saving--; savingBar();
-      clearDays();
+      clearDays(); M.stale = true;
       if (r && r.dayData) keep({ ver: r.dayData.ver, list: [r.dayData] });
       if (r && r.redraw) api('waStaffAfter', [token(), r.redraw]).catch(function () {});   // 시트 출석부·스케줄은 뒤에서
       if (r && r.ok) {
@@ -418,12 +454,82 @@
   // 단축키
   document.addEventListener('keydown', function (e) {
     if ($('app').classList.contains('hidden') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if (e.key === '/') { e.preventDefault(); view('mem'); $('memQ').focus(); return; }
+    if (S.view !== 'day') return;
     if (e.key === 'ArrowLeft') go(-1);
     else if (e.key === 'ArrowRight') go(1);
     else if (e.key === 't' || e.key === 'T') loadDay(S.today);
     else if (e.key === 'r' || e.key === 'R') refresh();
     else if (e.key === 'Escape') { S.sel = ''; S.ask = ''; draw(); }
   });
+
+  // ---------------- 회원 조회 ----------------
+  function view(v) {
+    S.view = v;
+    $('dayView').classList.toggle('hidden', v !== 'day'); $('memView').classList.toggle('hidden', v !== 'mem');
+    $('navDay').className = v === 'day' ? 'on' : ''; $('navMem').className = v === 'mem' ? 'on' : '';
+    if (v === 'mem') loadMembers();
+    window.scrollTo(0, 0);
+  }
+  /** 회원 목록은 한 번 받아 두고, 저장한 뒤에만 다시 받음 (서버도 시트가 바뀌기 전까지 저장해 둠) */
+  function loadMembers() {
+    if (M.busy || (M.list && !M.stale)) { drawMemList(); return; }
+    M.busy = true;
+    api('waStaffMembers', [token()]).then(function (l) {
+      M.busy = false; M.list = l; M.stale = false; drawMemList();
+    }).catch(function (e) { M.busy = false; if (!M.list) $('memItems').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; });
+  }
+  function drawMemList() {
+    if (!M.list) return;
+    var q = $('memQ').value.replace(/\s/g, '');
+    var l = M.list.filter(function (m) { return !q || (m.name + m.group).replace(/\s/g, '').indexOf(q) >= 0; });
+    $('memItems').innerHTML = l.length ? l.map(function (m) {
+      return '<div class="mi' + (M.sel === m.id ? ' sel' : '') + '" onclick="openMember(\'' + esc(m.id) + '\')"><span><b>' + esc(m.name) + '</b> <span class="muted">' + esc(m.group) + '</span></span>' +
+        '<span class="muted">' + esc(m.remain) + ' / ' + esc(m.avail) + '</span></div>';
+    }).join('') + '<div class="muted" style="font-size:12px;margin-top:8px">숫자 = 남은 회수 / 예약 가능 회수</div>' : '<div class="muted">찾는 회원이 없습니다.</div>';
+  }
+  function openMember(id) {
+    if (S.view !== 'mem') view('mem');
+    M.sel = id; drawMemList();
+    $('memBody').innerHTML = '<div class="muted">불러오는 중…</div>';
+    api('waStaffMember', [token(), id]).then(function (m) {
+      if (M.sel !== id) return;
+      M.data = m; drawMember();
+    }).catch(function (e) { if (M.sel === id) $('memBody').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; });
+  }
+  function drawMember() {
+    var m = M.data, today = S.today;
+    var lane = function (b) { return esc(b.kind === '트레이닝' ? b.coach + ' 트레이닝' : b.coach); };
+    var future = m.bookings.filter(function (b) { return b.date >= today; }).reverse(), past = m.bookings.filter(function (b) { return b.date < today; });
+    var bkTable = function (list, cls) {
+      if (!list.length) return '<div class="muted">없습니다.</div>';
+      return '<table class="list"><tr><th>날짜</th><th>시간</th><th>코치</th><th>상태</th></tr>' + list.map(function (b) {
+        return '<tr class="go ' + cls + '" title="그 날 시간표로" onclick="goBooking(\'' + esc(b.date) + '\',\'' + esc(b.id) + '\')"><td>' + dateLabel(b.date) + '</td><td>' + esc(b.time) + (b.hours > 1 ? ' (' + b.hours + '시간)' : '') + '</td>' +
+          '<td>' + lane(b) + (b.paid || b.status === '취소' ? '' : '<span class="tag red">결제 전</span>') + '</td><td><span class="st s-' + esc(b.status) + '" style="padding:1px 8px;border-radius:10px;font-size:12px">' + esc(b.status) + '</span></td></tr>';
+      }).join('') + '</table>';
+    };
+    var html = '<div class="card"><h2>' + esc(m.name) + ' <span class="muted" style="font-weight:400">' + esc(m.group) + '</span></h2>' +
+      (m.phone ? '<div class="muted">' + esc(m.phone) + '</div>' : '') + (m.memo ? '<div class="muted" style="margin-top:4px">메모: ' + esc(m.memo) + '</div>' : '') +
+      '<div class="nums" style="margin-top:12px"><div class="num"><b>' + esc(m.remain) + '</b><span>남은 회수</span></div><div class="num"><b>' + esc(m.avail) + '</b><span>예약 가능 회수</span></div>' +
+      (m.passes || []).map(function (p) { return '<div class="num"><b>' + esc(p.left) + '</b><span>' + esc(p.label) + ' 남은 회수 · 예약 가능 ' + esc(p.avail) + '</span></div>'; }).join('') +
+      '</div></div>' +
+      '<div class="cols"><div class="card"><h2>앞으로 예약 <span class="muted" style="font-weight:400">' + future.length + '건</span></h2>' + bkTable(future, '') + '</div>' +
+      '<div class="card"><h2>지난 예약 <span class="muted" style="font-weight:400">최근 ' + past.length + '건</span></h2>' + bkTable(past, 'past') + '</div></div>';
+    if (m.payments) {
+      html += '<div class="card"><h2>결제 내역' + (m.mineOnly ? ' <span class="muted" style="font-weight:400">(내가 받은 결제)</span>' : '') + '</h2>' +
+        (m.payments.length ? '<table class="list"><tr><th>결제일</th><th>결제권</th><th>결제수단</th><th>금액</th>' + (m.mineOnly ? '' : '<th>받은 사람</th>') + '<th>남은 회수</th><th>상태</th></tr>' +
+          m.payments.map(function (p) {
+            return '<tr><td>' + (p.date ? dateLabel(p.date) : '') + '</td><td>' + esc(p.item) + (p.pass ? '<span class="tag">' + esc(p.pass) + '</span>' : '') + '</td><td>' + esc(p.method) + '</td>' +
+              '<td>' + Number(p.amount).toLocaleString() + '원</td>' + (m.mineOnly ? '' : '<td>' + esc(p.receiver) + '</td>') + '<td>' + esc(p.left) + ' / ' + esc(p.count) + '회</td><td>' + esc(p.status) + '</td></tr>';
+          }).join('') + '</table>' : '<div class="muted">결제가 없습니다.</div>') + '</div>';
+    }
+    $('memBody').innerHTML = html;
+  }
+  /** 예약 기록을 누르면 그 날 시간표로 가서 그 예약을 골라 둠 */
+  function goBooking(day, id) {
+    view('day'); S.filter = '전체'; loadDay(day); S.sel = id;
+    if (S.data && S.data.day === day) draw();
+  }
   boot();
 </script>
 </body>
