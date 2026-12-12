@@ -145,6 +145,12 @@
   .wk .n { font-weight: 700; display: block; line-height: 1.45; }
   .wk .g { color: #999; display: block; line-height: 1.45; }
   .wk .hb { color: #e69138; display: block; line-height: 1.45; }
+  /* 지출 (관리자) */
+  #expView { display: flex; align-items: flex-start; gap: 18px; padding: 18px 20px 60px; }
+  #expForm { width: 320px; flex: none; position: sticky; top: 72px; }
+  #expForm label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 3px; }
+  #expForm input { width: 100%; }
+  #expList { flex: 1; }
   #ask { position: fixed; inset: 0; background: rgba(11,29,58,.35); display: flex; align-items: center; justify-content: center; z-index: 30; }
   #ask .box { background: #fff; border-radius: 14px; padding: 22px; width: 420px; box-shadow: 0 8px 32px rgba(0,0,0,.2); }
   #ask .tx { white-space: pre-line; margin: 8px 0 16px; }
@@ -180,7 +186,7 @@
 <div id="app" class="hidden">
   <header>
     <span class="brand">BASEBALL CLINIC</span>
-    <nav><button id="navDay" class="on" onclick="view('day')">시간표 · 출결</button><button id="navSch" onclick="view('sch')">스케줄</button><button id="navMem" onclick="view('mem')">회원조회 - 결제</button></nav>
+    <nav><button id="navDay" class="on" onclick="view('day')">시간표 · 출결</button><button id="navSch" onclick="view('sch')">스케줄</button><button id="navMem" onclick="view('mem')">회원조회 - 결제</button><button id="navExp" class="hidden" onclick="view('exp')">지출</button></nav>
     <span id="saving" class="hidden"></span>
     <span class="who" id="who"></span>
     <button onclick="logout()">로그아웃</button>
@@ -214,6 +220,17 @@
     </div>
     <div class="muted" style="padding:8px 20px 0;font-size:12px">4주 보기 · ✓ 출석 ✕ 결석 · (트) 트레이닝 · 주황 = 야구교실 · 칸을 누르면 그 날 시간표로</div>
     <div id="schGrid"><div class="muted">불러오는 중…</div></div>
+  </div>
+  <div id="expView" class="hidden">
+    <div id="expForm" class="card"><h2>지출 등록</h2>
+      <label>구분</label><div class="acts" id="exKind"><button class="on" data-k="클리닉지출" onclick="pickKind(this)">클리닉지출</button><button data-k="마스터지출" onclick="pickKind(this)">마스터지출</button></div>
+      <label>날짜</label><input type="date" id="exDay">
+      <label>항목</label><input type="text" id="exItem" placeholder="예: 12월 관리비">
+      <label>금액 (원)</label><input type="text" id="exAmt" inputmode="numeric" placeholder="예: 150000" onkeydown="if(event.key==='Enter')doExp()">
+      <label>내용</label><input type="text" id="exMemo" placeholder="선택" onkeydown="if(event.key==='Enter')doExp()">
+      <div class="acts" style="margin-top:14px"><button class="main" onclick="doExp()">지출 등록</button></div>
+    </div>
+    <div id="expList"><div class="muted">불러오는 중…</div></div>
   </div>
   <div id="memView" class="hidden">
     <div id="memList"><input type="text" id="memQ" placeholder="이름 검색 ( / )" oninput="drawMemList()"><div id="memItems" class="muted">불러오는 중…</div></div>
@@ -320,6 +337,7 @@
     api('waHome', [token()]).then(function (h) {
       S.user = h.user || user; S.today = h.today;
       $('who').textContent = S.user.role === 'admin' ? '관리자' : S.user.name;
+      $('navExp').classList.toggle('hidden', S.user.role !== 'admin');   // 지출은 관리자만
       if (S.user.role === 'coach' && S.filter === '전체') S.filter = S.user.name;
       if (h.dayData) keep({ ver: h.dayData.ver, list: [h.dayData] });
       loadDay(S.day || S.today);
@@ -718,13 +736,60 @@
   }
   function schDay(day) { view('day'); loadDay(day); }
 
+  // ---------------- 지출 (관리자만. 서버 waStaffExpenses·waStaffAddExpense 도 관리자만) ----------------
+  var EX = { ym: '', data: null, gen: 0 };
+  function won(n) { return Number(n || 0).toLocaleString() + '원'; }
+  function loadExp(ym) {
+    EX.ym = ym;
+    var gen = ++EX.gen;
+    if (!EX.data || EX.data.ym !== ym) $('expList').innerHTML = '<div class="muted">불러오는 중…</div>';
+    api('waStaffExpenses', [token(), ym]).then(function (x) { if (gen === EX.gen) drawExp(x); })
+      .catch(function (e) { if (gen === EX.gen) $('expList').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; });
+  }
+  function moveEym(k) {
+    var y = +EX.ym.slice(0, 4), m = +EX.ym.slice(5, 7) + k;
+    if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+    loadExp(y + '-' + pad(m));
+  }
+  function drawExp(x) {
+    EX.data = x; EX.ym = x.ym;
+    var y = +x.ym.slice(0, 4), m = +x.ym.slice(5, 7);
+    $('expList').innerHTML = '<div class="card"><div style="display:flex;align-items:center;gap:8px"><button onclick="moveEym(-1)" title="이전 달">◀</button>' +
+      '<h2 style="margin:0 8px">' + y + '년 ' + m + '월 지출</h2><button onclick="moveEym(1)" title="다음 달">▶</button>' +
+      (x.ym !== S.today.slice(0, 7) ? '<button onclick="loadExp(S.today.slice(0,7))">이번 달</button>' : '') + '</div>' +
+      '<div class="nums" style="margin-top:12px"><div class="num"><b>' + won(x.totals['클리닉지출']) + '</b><span>클리닉지출</span></div>' +
+      '<div class="num"><b>' + won(x.totals['마스터지출']) + '</b><span>마스터지출</span></div><div class="num"><b>' + won(x.total) + '</b><span>합계</span></div></div>' +
+      (x.totals['구분 없음'] ? '<div class="muted" style="margin-top:6px">구분 없음 ' + won(x.totals['구분 없음']) + ' (시트 지출 탭에서 구분을 채워 주세요)</div>' : '') + '</div>' +
+      '<div class="card">' + (x.list.length ? '<table class="list"><tr><th>날짜</th><th>구분</th><th>항목</th><th style="text-align:right">금액</th><th>내용</th></tr>' +
+        x.list.map(function (e) {
+          return '<tr><td>' + dateLabel(e.date) + '</td><td>' + esc(e.kind || '구분 없음') + '</td><td>' + esc(e.item) + '</td><td style="text-align:right">' + won(e.amount) + '</td><td>' + esc(e.memo) + '</td></tr>';
+        }).join('') + '</table>' : '<div class="muted">이 달 지출이 없습니다.</div>') +
+      '<div class="muted" style="font-size:12px;margin-top:10px">고치거나 지우는 일은 시트 지출 탭에서 해 주세요.</div></div>';
+  }
+  function pickKind(b) { Array.prototype.forEach.call($('exKind').children, function (x) { x.classList.toggle('on', x === b); }); }
+  function doExp() {
+    if (!isAdmin()) return;
+    var k = $('exKind').querySelector('.on').getAttribute('data-k'), day = $('exDay').value, item = $('exItem').value.trim(), amt = $('exAmt').value.replace(/[^\d]/g, '');
+    if (!item) { toast('항목을 적어 주세요.', false); $('exItem').focus(); return; }
+    if (!amt || +amt <= 0) { toast('금액을 넣어 주세요.', false); $('exAmt').focus(); return; }
+    var memo = $('exMemo').value;
+    $('exItem').value = ''; $('exAmt').value = ''; $('exMemo').value = ''; $('exItem').focus();   // 구분·날짜는 그대로 (이어서 넣기 편하게)
+    staffDo('지출 등록 ' + k + ' ' + item + ' ' + won(amt), 'waStaffAddExpense', [day, k, item, amt, memo], function () {
+      $('exItem').value = item; $('exAmt').value = amt; $('exMemo').value = memo;   // 실패하면 적은 내용을 되살림
+    }, null, function (r) {
+      if (r.exp && S.view === 'exp' && r.exp.ym === EX.ym) drawExp(r.exp); else if (S.view === 'exp') loadExp(EX.ym);
+    });
+  }
+
   // ---------------- 회원 조회 ----------------
   function view(v) {
     S.view = v;
-    $('dayView').classList.toggle('hidden', v !== 'day'); $('memView').classList.toggle('hidden', v !== 'mem'); $('schView').classList.toggle('hidden', v !== 'sch');
+    $('dayView').classList.toggle('hidden', v !== 'day'); $('memView').classList.toggle('hidden', v !== 'mem'); $('schView').classList.toggle('hidden', v !== 'sch'); $('expView').classList.toggle('hidden', v !== 'exp');
+    $('navExp').classList.toggle('on', v === 'exp');
     $('navDay').className = v === 'day' ? 'on' : ''; $('navMem').className = v === 'mem' ? 'on' : ''; $('navSch').className = v === 'sch' ? 'on' : '';
     if (v === 'mem') loadMembers();
     if (v === 'sch') loadSch(SC.monday || mondayOf(S.day || S.today));
+    if (v === 'exp') { if (!isAdmin()) { view('day'); return; } if (!$('exDay').value) $('exDay').value = S.today; loadExp(EX.ym || S.today.slice(0, 7)); }
     window.scrollTo(0, 0);
   }
   /** 회원 목록은 한 번 받아 두고, 저장한 뒤에만 다시 받음 (서버도 시트가 바뀌기 전까지 저장해 둠) */
