@@ -121,6 +121,11 @@
   #side .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   #side .pick { max-height: 220px; overflow-y: auto; margin-top: 4px; }
   #side .sec { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
+  td.h { cursor: pointer; }
+  td.h:hover { background: #f5f7fb; }
+  td.h .mk { display: none; font-size: 11px; color: var(--red); margin-top: 2px; }
+  td.h:hover .mk { display: block; }
+  .blk button { font-size: 11px; padding: 0 6px; margin-left: 4px; color: var(--red); border-color: #f3c4cb; }
   #ask { position: fixed; inset: 0; background: rgba(11,29,58,.35); display: flex; align-items: center; justify-content: center; z-index: 30; }
   #ask .box { background: #fff; border-radius: 14px; padding: 22px; width: 420px; box-shadow: 0 8px 32px rgba(0,0,0,.2); }
   #ask .tx { white-space: pre-line; margin: 8px 0 16px; }
@@ -370,9 +375,9 @@
       }).join('') + '</tr>';
     d.hours.forEach(function (h) {
       var tr = h.train, full = h.used >= h.cap;
-      html += '<tr class="' + (d.day === d.today && h.h === nowH ? 'now' : '') + (h.allClosed && (!tr || tr.closed) ? ' closed' : '') + '"><td class="h"><b>' + pad(h.h) + ':00</b>' +
+      html += '<tr class="' + (d.day === d.today && h.h === nowH ? 'now' : '') + (h.allClosed && (!tr || tr.closed) ? ' closed' : '') + '"><td class="h" title="눌러서 이 시간 마감" onclick="openBlock(' + h.h + ')"><b>' + pad(h.h) + ':00</b>' +
         '<span class="cap' + (full ? ' full' : '') + '">' + (h.allClosed ? esc(h.why || '마감') : '레슨 ' + h.used + '/' + h.cap) + '</span>' +
-        (tr ? '<span class="cap' + (tr.closed || tr.used >= tr.cap ? ' full' : '') + '">트 ' + (tr.closed ? '마감' : tr.used + '/' + tr.cap) + '</span>' : '') + '</td>';
+        (tr ? '<span class="cap' + (tr.closed || tr.used >= tr.cap ? ' full' : '') + '">트 ' + (tr.closed ? '마감' : tr.used + '/' + tr.cap) + '</span>' : '') + '<span class="mk">＋ 마감</span></td>';
       L.list.forEach(function (l, li) {
         var items = h.list.filter(function (x) {
           var k = x.coach + '|' + x.kind;
@@ -380,7 +385,7 @@
         });
         var shut = l.kind === '트레이닝' ? (tr && tr.closed) : h.closed.indexOf(l.coach) >= 0;
         html += '<td class="lane' + (shut ? ' shut' : '') + '" title="빈 곳을 누르면 예약 넣기" onclick="cellBook(' + h.h + ',' + li + ')">';
-        h.blocks.forEach(function (b) { if (b.coach === l.coach || (b.coach === '레슨 전체' && l.kind === '레슨') || (b.coach === '트레이닝' && l.kind === '트레이닝')) html += '<div class="blk">마감' + (b.reason ? ' · ' + esc(b.reason) : '') + '</div>'; });
+        h.blocks.forEach(function (b) { if (b.coach === l.coach || (b.coach === '레슨 전체' && l.kind === '레슨') || (b.coach === '트레이닝' && l.kind === '트레이닝')) html += '<div class="blk">마감' + (b.reason ? ' · ' + esc(b.reason) : '') + (b.coach === '레슨 전체' ? ' (레슨 전체)' : '') + '<button onclick="event.stopPropagation();unblock(\'' + esc(b.id) + '\',\'' + pad(h.h) + ':00 ' + esc(b.coach) + '\')">풀기</button></div>'; });
         items.forEach(function (x) {
           html += '<div class="bk' + (x.status === '취소' ? ' cx' : '') + (x.cont ? ' cont' : '') + (S.sel === x.id ? ' sel' : '') + '" onclick="event.stopPropagation();pick(\'' + esc(x.id) + '\')">' +
             '<span><span class="nm">' + esc(x.name) + '</span>' + (x.cont ? ' <span class="muted">(이어서)</span>' : x.hours > 1 ? ' <span class="muted">' + x.hours + '시간</span>' : '') +
@@ -405,10 +410,10 @@
 
   /** 오른쪽: 고른 예약의 자세한 정보와 출결 버튼 */
   function drawSide() {
-    if (S.form) { if (!$('bkQ')) drawBookForm(); return; }   // 예약 넣기 중에는 입력을 지우지 않음
+    if (S.form) { if (S.form.type === 'block') { if (!$('blWhy')) drawBlockForm(); } else if (!$('bkQ')) drawBookForm(); return; }   // 예약 넣기 중에는 입력을 지우지 않음
     var f = S.sel && find(S.sel);
     if (!f) {
-      $('side').innerHTML = '<div class="muted">예약을 누르면 여기에서 출석·결석·취소, 메모, 시간·코치를 바꿀 수 있어요.<br><br>시간표의 <b>빈 곳</b>을 누르면 그 시간·그 코치로 예약을 넣어요.</div>' +
+      $('side').innerHTML = '<div class="muted">예약을 누르면 여기에서 출석·결석·취소, 메모, 시간·코치를 바꿀 수 있어요.<br><br>시간표의 <b>빈 곳</b>을 누르면 그 시간·그 코치로 예약을 넣어요.<br><br>왼쪽 <b>시간 칸</b>을 누르면 마감을 넣고, 마감 옆 「풀기」로 풀어요.</div>' +
         '<div class="keys">단축키<br>← → 전날·다음날<br>T 오늘 · R 새로 받기<br>Esc 선택 풀기</div>';
       return;
     }
@@ -499,7 +504,7 @@
   function cellBook(h, li) {
     var l = S.lanes[li] || {};
     S.sel = ''; S.ask = '';
-    S.form = { hour: h, coach: l.coach || (S.filter !== '전체' ? S.filter : ''), kind: l.kind === '트레이닝' ? '트레이닝' : '레슨', mid: '' };
+    S.form = { type: 'book', hour: h, coach: l.coach || (S.filter !== '전체' ? S.filter : ''), kind: l.kind === '트레이닝' ? '트레이닝' : '레슨', mid: '' };
     draw(); drawBookForm();
     if (!M.list || M.stale) loadMembers(function () { if (S.form) bkFind(); });
     $('bkQ').focus();
@@ -564,6 +569,36 @@
     };
     go(false);
   }
+
+  // ---------------- 마감 (시간 막기·풀기) ----------------
+  /** 시간 칸을 누르면: 그 시간부터 마감 창. 코치를 고르면 그 코치 레슨·트레이닝 함께, '트레이닝만'도 있음 */
+  function openBlock(h) {
+    S.sel = ''; S.ask = '';
+    S.form = { type: 'block', hour: h };
+    draw(); drawBlockForm();
+    $('blWhy').focus();
+  }
+  function drawBlockForm() {
+    var f = S.form, d = S.data, tr = (d && d.trainers) || [], sel = S.filter !== '전체' ? S.filter : '';
+    $('side').innerHTML = '<h2>마감 추가</h2><div class="muted">' + dateLabel(d.day) + '</div>' +
+      '<div class="two"><div><label>시작</label><select id="blFrom">' + hourOpts(f.hour) + '</select></div><div><label>끝 (이 시간까지)</label><select id="blTo">' + hourOpts(f.hour) + '</select></div></div>' +
+      '<label>무엇을 마감</label><select id="blCoach"><option value="">레슨 전체 (모든 코치 레슨)</option>' +
+      d.coaches.map(function (c) { return '<option value="' + esc(c.name) + '"' + (c.name === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') +
+      (tr.length ? '<option value="트레이닝">트레이닝만</option>' : '') + '</select>' +
+      '<div class="muted" style="font-size:12px;margin-top:4px">코치를 고르면 그 코치의 레슨' + (tr.length ? '과 트레이닝이' : '이') + ' 함께 마감됩니다.</div>' +
+      '<label>사유</label><input type="text" id="blWhy" placeholder="예: 개인 일정" onkeydown="if(event.key===\'Enter\')doBlock()">' +
+      '<div class="acts" style="margin-top:14px"><button class="main" onclick="doBlock()">마감하기</button><button onclick="S.form=null;drawSide()">닫기</button></div>';
+  }
+  function doBlock() {
+    var a = +$('blFrom').value, b = +$('blTo').value, hs = [];
+    if (b < a) { var t = a; a = b; b = t; }
+    for (var h = a; h <= b; h++) hs.push(h);
+    var day = S.data.day, coach = $('blCoach').value, why = $('blWhy').value;
+    var what = '마감 ' + dateLabel(day) + ' ' + pad(a) + ':00' + (b > a ? '~' + pad(b) + ':00' : '') + ' ' + (coach || '레슨 전체');
+    S.form = null; drawSide();
+    staffDo(what, 'waStaffBlock', [day, hs, coach, why]);
+  }
+  function unblock(id, label) { staffDo('마감 풀기 ' + label, 'waStaffUnblock', [id]); }
 
   // ---------------- 회원 조회 ----------------
   function view(v) {
