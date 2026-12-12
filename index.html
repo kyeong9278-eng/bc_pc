@@ -352,7 +352,7 @@
       if (gen !== DC.gen) { done(); return; }
       DC.busy = false; DC.want = {};
       keep(r, gen); done();
-      if (first) prefetch(S.day || day);
+      if (first) { if (!schReady(mondayOf(S.today))) schPrefetch(); else prefetch(S.day || day); }   // 어제·내일·모레 다음은 4주 스케줄
     }).catch(function () { if (gen === DC.gen) { DC.busy = false; DC.want = {}; } done(); });
   }
   function loadDay(day) {
@@ -479,7 +479,7 @@
     var view = S.day;
     api('waStaffDo', [token(), fn, args, view]).then(function (r) {
       S.saving--; savingBar();
-      clearDays(); M.stale = true;
+      clearDays(); M.stale = true; schSoon();
       if (r && r.dayData) keep({ ver: r.dayData.ver, list: [r.dayData] });
       if (r && r.redraw) api('waStaffAfter', [token(), r.redraw]).catch(function () {});   // 시트 출석부·스케줄은 뒤에서
       if (r && r.ok) {
@@ -633,24 +633,47 @@
   function unblock(id, label) { staffDo('마감 풀기 ' + label, 'waStaffUnblock', [id]); }
 
   // ---------------- 스케줄 (시트 스케줄 탭과 같은 4주 보기) ----------------
-  var SC = { monday: '', filter: '전체', hob: {}, gen: 0 };
+  var SC = { monday: '', filter: '전체', hob: {}, gen: 0, inflight: {}, timer: 0 };
   function mondayOf(d) { var p = d.split('-'), x = new Date(+p[0], +p[1] - 1, +p[2]); return addDays(d, -((x.getDay() + 6) % 7)); }
   function schGo(k) { loadSch(addDays(SC.monday, k)); }
-  /** 4주(28일) 시간표를 받음: 받아 둔 날(시간표와 같은 저장소)은 다시 받지 않음. 야구교실 줄은 따로 */
-  function loadSch(monday) {
+  function schDays(monday) { var a = []; for (var k = 0; k < 28; k++) a.push(addDays(monday, k)); return a; }
+  /** 그 4주가 다 받아져 있는지 (시간표와 같은 저장소 DC, 5분 지나면 다시 받음) + 야구교실 줄 */
+  function schReady(monday) {
+    return !!SC.hob[monday] && schDays(monday).every(function (d) { return DC.days[d] && Date.now() - DC.days[d].at <= 300000; });
+  }
+  /** 4주(28일) 시간표 + 야구교실 줄을 받음. 같은 4주를 이미 받는 중이면 그것을 기다림 */
+  function schFetch(monday) {
+    if (SC.inflight[monday]) return SC.inflight[monday];
+    var need = schDays(monday).filter(function (d) { return !DC.days[d] || Date.now() - DC.days[d].at > 300000; });
+    var waits = [], g = DC.gen;
+    if (need.length) waits.push(api('waStaffDays', [token(), need]).then(function (r) { keep(r, g); }));
+    if (!SC.hob[monday]) waits.push(api('waStaffHobby', [token(), monday, addDays(monday, 27)]).then(function (h) { SC.hob[monday] = h || {}; }).catch(function () { SC.hob[monday] = {}; }));
+    var p = Promise.all(waits).then(function () { delete SC.inflight[monday]; }, function (e) { delete SC.inflight[monday]; throw e; });
+    SC.inflight[monday] = p;
+    return p;
+  }
+  /** 로그인하면 (오늘·어제·내일·모레를 받은 뒤) 이번 주부터 4주를 뒤에서 받아 둠. 저장한 뒤에도 다시 받아 둠 */
+  function schPrefetch() {
+    if (!S.today) return;
+    var mon = mondayOf(S.today);
+    if (schReady(mon)) return;
+    schFetch(mon).then(function () {
+      if (S.view === 'sch' && SC.monday === mon) drawSch();
+      prefetch(S.day || S.today);   // 시간표 남은 날 (앞 3일 ~ 뒤 10일)
+    }).catch(function () {});
+  }
+  function schSoon() { clearTimeout(SC.timer); SC.timer = setTimeout(schPrefetch, 3000); }
+  function loadSch(monday, retried) {
     SC.monday = monday;
-    var days = [], gen = ++SC.gen, first = monday, last = addDays(monday, 27);
-    for (var k = 0; k < 28; k++) days.push(addDays(monday, k));
-    $('schLabel').textContent = dateLabel(first) + ' ~ ' + dateLabel(last);
-    var need = days.filter(function (d) { return !DC.days[d] || Date.now() - DC.days[d].at > 300000; });
-    var done = function () { if (gen === SC.gen && S.view === 'sch') drawSch(); };
-    if (!need.length && SC.hob[first]) { done(); return; }
-    if (need.length) $('schGrid').innerHTML = '<div class="muted">4주 시간표를 불러오는 중… (처음 한 번은 몇 초 걸려요)</div>';
-    else done();
-    var waits = [];
-    if (need.length) { var g = DC.gen; waits.push(api('waStaffDays', [token(), need]).then(function (r) { keep(r, g); })); }
-    if (!SC.hob[first]) waits.push(api('waStaffHobby', [token(), first, last]).then(function (h) { SC.hob[first] = h || {}; }).catch(function () { SC.hob[first] = {}; }));
-    Promise.all(waits).then(done).catch(function (e) { if (gen === SC.gen) $('schGrid').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; });
+    var gen = ++SC.gen;
+    $('schLabel').textContent = dateLabel(monday) + ' ~ ' + dateLabel(addDays(monday, 27));
+    if (schReady(monday)) { drawSch(); return; }
+    $('schGrid').innerHTML = '<div class="muted">4주 시간표를 불러오는 중… (처음 한 번은 몇 초 걸려요)</div>';
+    schFetch(monday).then(function () {
+      if (gen !== SC.gen || S.view !== 'sch') return;
+      if (!schReady(monday) && !retried) { loadSch(monday, true); return; }   // 그사이 저장이 있어 받은 것을 버렸으면 한 번 더
+      drawSch();
+    }).catch(function (e) { if (gen === SC.gen) $('schGrid').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; });
   }
   function drawSch() {
     var mon = SC.monday, d0 = DC.days[mon] && DC.days[mon].d; if (!d0) { $('schGrid').innerHTML = '<div class="muted">불러오는 중…</div>'; return; }
