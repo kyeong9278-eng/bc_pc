@@ -145,6 +145,14 @@
   .wk .n { font-weight: 700; display: block; line-height: 1.45; }
   .wk .g { color: #999; display: block; line-height: 1.45; }
   .wk .hb { color: #e69138; display: block; line-height: 1.45; }
+  /* 통합 현황 (관리자) */
+  #smWrap { padding: 14px 20px 60px; overflow: auto; }
+  #smGrid table { width: auto; border-radius: 0; table-layout: auto; }
+  #smGrid td { font-size: 12px; padding: 3px 7px; border-bottom: 1px solid #eceff4; border-right: 1px solid #eceff4; white-space: pre-line; min-width: 62px; vertical-align: middle; }
+  #smGrid td.e { min-width: 30px; }
+  #smGrid td.ym { background: #fff2cc; }
+  #smGrid td.rn { text-align: right; }
+  #smGrid td.cn { text-align: center; }
   /* 지출 (관리자) */
   #expView { display: flex; align-items: flex-start; gap: 18px; padding: 18px 20px 60px; }
   #expForm { width: 320px; flex: none; position: sticky; top: 72px; }
@@ -203,7 +211,7 @@
 <div id="app" class="hidden">
   <header>
     <span class="brand">BASEBALL CLINIC</span>
-    <nav><button id="navDay" class="on" onclick="view('day')">시간표 · 출결</button><button id="navSch" onclick="view('sch')">스케줄</button><button id="navMem" onclick="view('mem')">회원조회 - 결제</button><button id="navExp" class="hidden" onclick="view('exp')">지출</button><button id="navHelp" onclick="view('help')">PC 설명서</button><button id="navApp" onclick="view('apphelp')">웹앱 설명서</button></nav>
+    <nav><button id="navDay" class="on" onclick="view('day')">시간표 · 출결</button><button id="navSch" onclick="view('sch')">스케줄</button><button id="navMem" onclick="view('mem')">회원조회 - 결제</button><button id="navSm" class="hidden" onclick="view('sm')">통합 현황</button><button id="navExp" class="hidden" onclick="view('exp')">지출</button><button id="navHelp" onclick="view('help')">PC 설명서</button><button id="navApp" onclick="view('apphelp')">웹앱 설명서</button></nav>
     <span id="saving" class="hidden"></span>
     <span id="loadState" style="font-size:12px;opacity:.75;margin-left:8px"></span>
     <span class="who" id="who"></span>
@@ -238,6 +246,19 @@
     </div>
     <div class="muted" style="padding:8px 20px 0;font-size:12px">4주 보기 · ✓ 출석 ✕ 결석 · (트) 트레이닝 · 주황 = 야구교실 · 칸을 누르면 그 날 시간표로</div>
     <div id="schGrid"><div class="muted">불러오는 중…</div></div>
+  </div>
+  <div id="smView" class="hidden">
+    <div class="bar">
+      <button onclick="moveSm(-1)" title="전 달">◀</button>
+      <select id="smPick" onchange="loadSm(this.value)"></select>
+      <button onclick="moveSm(1)" title="다음 달">▶</button>
+      <button onclick="loadSm(S.today.slice(0, 7))">이번 달</button>
+      <span class="sp"></span>
+      <span id="smState" class="muted" style="font-size:12px"></span>
+      <button onclick="loadSm('')">새로 받기</button>
+    </div>
+    <div class="muted" style="padding:8px 20px 0;font-size:12px">시트 「통합 현황」 탭을 그대로 보여 줍니다 (보기만). 달을 바꾸면 <b>시트 A3 기준년월도 그 달로 바뀌고</b> 코치 정산도 다시 계산돼요 (몇 초 걸림). 노란 줄 = 고른 달.</div>
+    <div id="smWrap"><div id="smGrid"><div class="muted">불러오는 중…</div></div></div>
   </div>
   <div id="expView" class="hidden">
     <div id="expForm" class="card"><h2 id="exTitle">지출 등록</h2>
@@ -363,6 +384,7 @@
       S.user = h.user || user; S.today = h.today;
       $('who').textContent = S.user.role === 'admin' ? '관리자' : S.user.name;
       $('navExp').classList.toggle('hidden', S.user.role !== 'admin');   // 지출은 관리자만
+      $('navSm').classList.toggle('hidden', S.user.role !== 'admin');    // 통합 현황도 관리자만
       if (S.user.role === 'coach' && S.filter === '전체') S.filter = S.user.name;
       if (h.dayData) keep({ ver: h.dayData.ver, list: [h.dayData] });
       loadDay(S.day || S.today);
@@ -676,12 +698,12 @@
   function unblock(id, label) { staffDo('마감 풀기 ' + label, 'waStaffUnblock', [id]); }
 
   // ---------------- 모두 미리 받기 (로그인·새로고침 때, 저장한 뒤) ----------------
-  //  순서: 오늘 → 어제·내일·모레 → 4주 스케줄·야구교실 → 회원 목록·모든 회원 정보 → (관리자) 결제권 목록·이번 달 지출
+  //  순서: 오늘 → 어제·내일·모레 → 4주 스케줄·야구교실 → 회원 목록·모든 회원 정보 → (관리자) 결제권 목록·이번 달 지출·통합 현황
   var MD = { map: null, stale: true, ver: '' };   // 모든 회원의 자세한 정보 (회원조회 - 결제)
   var AL = { busy: false, t0: Date.now(), done: false };
   function allPrefetch() {
     if (AL.busy || !S.user) return;
-    if (!MD.stale && !M.stale && (!isAdmin() || (P && EX.cache[S.today.slice(0, 7)]))) return;
+    if (!MD.stale && !M.stale && (!isAdmin() || (P && EX.cache[S.today.slice(0, 7)] && SMV.data))) return;
     AL.busy = true;
     if (!AL.done) $('loadState').textContent = '데이터 받는 중…';
     var waits = [];
@@ -691,6 +713,7 @@
       if (!P) waits.push(api('waStaffProducts', [token()]).then(function (r) { P = r; }));
       var ym = S.today.slice(0, 7);
       if (!EX.cache[ym]) waits.push(api('waStaffExpenses', [token(), ym]).then(function (x) { EX.cache[x.ym] = x; }));
+      if (!SMV.data) waits.push(api('waStaffSummary', [token()]).then(function (x) { if (!SMV.data) SMV.data = x; }));   // 달은 바꾸지 않고 읽기만
     }
     Promise.all(waits).then(function () {
       AL.busy = false;
@@ -785,6 +808,63 @@
   }
   function schDay(day) { view('day'); loadDay(day); }
 
+  // ---------------- 통합 현황 (관리자만. 서버 waStaffSummary 도 관리자만) ----------------
+  //  시트 '통합 현황' 탭을 그대로 그림. 달을 바꾸면 서버가 시트 A3 기준년월을 바꾸고 정산을 다시 그린 뒤 돌려줌
+  var SMV = { data: null, gen: 0 };
+  function loadSm(ym) {
+    var gen = ++SMV.gen;
+    if (SMV.data) drawSm(SMV.data);
+    var change = ym && (!SMV.data || ym !== SMV.data.ym);
+    $('smState').textContent = change ? ym + '로 바꾸는 중… (시트 정산도 다시 계산, 몇 초)' : '새로 확인 중…';
+    if (!SMV.data) $('smGrid').innerHTML = '<div class="muted">불러오는 중…</div>';
+    api('waStaffSummary', [token(), change ? ym : '']).then(function (x) {
+      if (gen !== SMV.gen) return;
+      SMV.data = x; $('smState').textContent = ''; if (S.view === 'sm') drawSm(x);
+    }).catch(function (e) {
+      if (gen !== SMV.gen) return;
+      $('smState').textContent = '';
+      if (SMV.data) { drawSm(SMV.data); toast(e.message); } else $('smGrid').innerHTML = '<div class="msg">' + esc(e.message) + '</div>';
+    });
+  }
+  function moveSm(k) {
+    var cur = (SMV.data && SMV.data.ym) || S.today.slice(0, 7);
+    var y = +cur.slice(0, 4), m = +cur.slice(5, 7) + k;
+    if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+    var ym = y + '-' + (m < 10 ? '0' : '') + m, ms = (SMV.data && SMV.data.months) || [];
+    if (ms.length && ms.indexOf(ym) < 0) { toast(ym + ' 은(는) 고를 수 없는 달이에요.'); return; }
+    loadSm(ym);
+  }
+  function drawSm(x) {
+    var ms = (x.months || []).slice();
+    if (x.ym && ms.indexOf(x.ym) < 0) ms.unshift(x.ym);
+    $('smPick').innerHTML = ms.map(function (m) { return '<option' + (m === x.ym ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('');
+    var V = x.v || [];
+    if (!V.length) { $('smGrid').innerHTML = '<div class="muted">통합 현황 탭이 비어 있어요.</div>'; return; }
+    // 시트의 「고른 달 노란 줄」(조건부 서식)은 따로 읽히지 않아 여기서 칠함: A열이 그 달인 줄, 연별 현황의 그 해 줄
+    var hi = {}, yr = String(x.ym || '').slice(0, 4);
+    V.forEach(function (row, r) {
+      if (r > 2 && x.ym && row[0] === x.ym) for (var c = 0; c < row.length && row[c] !== ''; c++) hi[r + ',' + c] = 1;
+      row.forEach(function (t, c) {
+        if (t !== '연도') return;
+        for (var r2 = r + 1; r2 < V.length && V[r2][c] !== ''; r2++) if (V[r2][c] === yr) for (var k = 0; k < 4; k++) hi[r2 + ',' + (c + k)] = 1;
+      });
+    });
+    var h = '<table>';
+    V.forEach(function (row, r) {
+      h += '<tr>';
+      row.forEach(function (t, c) {
+        var bg = x.bg[r][c], cls = [];
+        if (hi[r + ',' + c] && (!bg || bg === '#f3f3f3')) cls.push('ym');
+        if (x.al[r][c] === 'r') cls.push('rn'); else if (x.al[r][c] === 'c') cls.push('cn');
+        if (t === '' && !bg) cls.push('e');
+        var st = (bg && cls.indexOf('ym') < 0 ? 'background:' + bg + ';' : '') + (x.b[r][c] ? 'font-weight:700;' : '') + (x.fc[r][c] ? 'color:' + x.fc[r][c] + ';' : '');
+        h += '<td' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + (st ? ' style="' + st + '"' : '') + '>' + esc(t) + '</td>';
+      });
+      h += '</tr>';
+    });
+    $('smGrid').innerHTML = h + '</table>';
+  }
+
   // ---------------- 지출 (관리자만. 서버 waStaffExpenses·waStaffAddExpense 도 관리자만) ----------------
   var EX = { ym: '', data: null, gen: 0, edit: '', keepDay: '', cache: {} };
   function won(n) { return Number(n || 0).toLocaleString() + '원'; }
@@ -864,8 +944,8 @@
       ['h-start', '시작하기', '<ol><li>주소 <b>kyeong9278-eng.github.io/bc_pc</b> 를 엽니다 (즐겨찾기 추천).</li>' +
         '<li>처음 한 번만 <b>웹앱 주소</b>(휴대폰 웹앱 주소, script.google.com/…/exec)를 넣습니다. 그 컴퓨터에만 저장돼요.</li>' +
         '<li><b>이름</b>에 「관리자」 또는 코치 이름(예: 문코치), <b>비밀번호</b>에 웹앱 비밀번호를 넣고 로그인합니다. 「이 컴퓨터에서 로그인 유지」를 켜 두면 다음부터 자동으로 들어가요.</li>' +
-        '<li>로그인하면 뒤에서 <b>모든 데이터를 미리 받습니다</b> (오늘 → 가까운 날 → 4주 스케줄 → 회원 정보' + (A ? ' → 결제권·지출' : '') + '). 위쪽에 「✓ 모두 받음」이 뜨면 어느 탭이든 바로 열려요.</li>' +
-        '<li>코치는 결제 등록·지출 메뉴가 보이지 않아요. 코치로 로그인하면 처음에 자기 칸만 보입니다(「전체」로 모두 보기).</li></ol>'],
+        '<li>로그인하면 뒤에서 <b>모든 데이터를 미리 받습니다</b> (오늘 → 가까운 날 → 4주 스케줄 → 회원 정보' + (A ? ' → 결제권·지출·통합 현황' : '') + '). 위쪽에 「✓ 모두 받음」이 뜨면 어느 탭이든 바로 열려요.</li>' +
+        '<li>코치는 결제 등록·통합 현황·지출 메뉴가 보이지 않아요. 코치로 로그인하면 처음에 자기 칸만 보입니다(「전체」로 모두 보기).</li></ol>'],
       ['h-day', '시간표 · 출결', '<h3>보기</h3><ul><li>하루 시간표를 코치별 칸으로 봅니다. 트레이닝은 「문코치 트레이닝」처럼 따로 칸이 있어요.</li>' +
         '<li>◀ ▶ 또는 키보드 <kbd>←</kbd> <kbd>→</kbd> 로 날짜 이동, <kbd>T</kbd> 오늘, <kbd>R</kbd> 새로 받기. 「취소 보기」를 누르면 취소된 예약도 보여요.</li>' +
         '<li>시간 칸의 「레슨 1/2」는 예약 수/정원, 「트 0/1」은 트레이닝 예약 수/정원. 빨간 숫자 = 다 참.</li><li>「결제 전」 표시 = 아직 결제권이 연결되지 않은 예약(선예약).</li></ul>' +
@@ -885,6 +965,9 @@
         '<li>마감 시간이거나 정원이 찼어도 그대로 저장돼요 (알림에 참고로 표시).</li><li><b>결제 전이어도 괜찮아요.</b> 나중에 결제를 등록하면 이 레슨이 그 결제권에 자동으로 연결되어 회수가 빠져요. 단, 결제권 종류가 그 코치에 맞아야 해요 (예: 문코치 레슨 → 문코치 전용권 또는 통합권).</li></ol>' +
         (A ? '<h3>결제 등록 <span class="who adm">관리자만</span></h3><ol><li>회원 화면의 「＋ 결제 등록」.</li><li>결제권을 고르면 금액·횟수·「쓸 수 있는 예약」이 상품 탭 값으로 채워져요 (바꿀 수 있음). 없으면 「직접 입력」.</li>' +
           '<li>결제일·결제수단·받은 사람·메모를 확인하고 「결제 등록」. 결제 전에 잡힌 예약·당일레슨이 있으면 자동으로 연결돼요.</li><li>결제를 고치거나 지우는 일은 시트 결제 탭에서 해 주세요 (지운 뒤에는 [🛠️ 관리 > 잔여 회수 전체 다시 계산]).</li></ol>' : '')],
+      A ? ['h-sm', '통합 현황', '<ol><li>시트 「통합 현황」 탭을 그대로 보여 줘요 (당월·누적 집계, 월별표, 연별 현황, 코치별 받은 금액, 사업자별 지출, 코치 정산, 오른쪽 아래 메모). 여기서는 <b>보기만</b> 돼요.</li>' +
+        '<li>◀ ▶ 또는 달 고르기로 달을 바꾸면 <b>시트 A3 기준년월도 그 달로 바뀌고</b> 코치 정산·정산 내역 탭도 다시 계산돼요 (몇 초 걸림).</li>' +
+        '<li>노란 줄 = 고른 달. 결제·지출을 넣은 뒤 숫자가 그대로면 「새로 받기」.</li></ol>', true] : null,
       A ? ['h-exp', '지출', '<ol><li>왼쪽에서 구분(클리닉지출/마스터지출)·날짜·항목·금액·내용을 넣고 「지출 등록」 (금액 칸에서 <kbd>Enter</kbd>도 됨). 구분·날짜는 남아 있어 이어서 넣기 편해요.</li>' +
         '<li>오른쪽 목록의 줄을 누르면 「지출 고치기」로 바뀌어 구분·항목·금액·내용을 고칠 수 있어요. 날짜 변경·삭제는 시트 지출 탭에서.</li><li>◀ ▶ 로 달 이동. 위쪽에 클리닉·마스터·합계.</li></ol>', true] : null,
       ['h-faq', '자주 묻는 것', '<ul><li><b>저장은 어떻게 되나요?</b> 누르면 화면이 먼저 바뀌고 뒤에서 저장돼요. 위쪽 노란 「저장 중 n건」이 사라지면 끝. 실패하면 빨간 알림이 뜨고 화면이 원래대로 돌아가요.</li>' +
@@ -926,14 +1009,15 @@
   // ---------------- 회원 조회 ----------------
   function view(v) {
     S.view = v;
-    $('dayView').classList.toggle('hidden', v !== 'day'); $('memView').classList.toggle('hidden', v !== 'mem'); $('schView').classList.toggle('hidden', v !== 'sch'); $('expView').classList.toggle('hidden', v !== 'exp');
+    $('dayView').classList.toggle('hidden', v !== 'day'); $('memView').classList.toggle('hidden', v !== 'mem'); $('schView').classList.toggle('hidden', v !== 'sch'); $('expView').classList.toggle('hidden', v !== 'exp'); $('smView').classList.toggle('hidden', v !== 'sm');
     $('helpView').classList.toggle('hidden', v !== 'help'); $('appHelpView').classList.toggle('hidden', v !== 'apphelp');
-    $('navExp').classList.toggle('on', v === 'exp'); $('navHelp').classList.toggle('on', v === 'help'); $('navApp').classList.toggle('on', v === 'apphelp');
+    $('navExp').classList.toggle('on', v === 'exp'); $('navSm').classList.toggle('on', v === 'sm'); $('navHelp').classList.toggle('on', v === 'help'); $('navApp').classList.toggle('on', v === 'apphelp');
     if (v === 'help') $('helpView').innerHTML = pcHelpHtml();
     if (v === 'apphelp') $('appHelpView').innerHTML = appHelpHtml(true);
     $('navDay').className = v === 'day' ? 'on' : ''; $('navMem').className = v === 'mem' ? 'on' : ''; $('navSch').className = v === 'sch' ? 'on' : '';
     if (v === 'mem') loadMembers();
     if (v === 'sch') loadSch(SC.monday || mondayOf(S.day || S.today));
+    if (v === 'sm') { if (!isAdmin()) { view('day'); return; } loadSm(''); }
     if (v === 'exp') { if (!isAdmin()) { view('day'); return; } if (!$('exDay').value) $('exDay').value = S.today; loadExp(EX.ym || S.today.slice(0, 7)); }
     window.scrollTo(0, 0);
   }
