@@ -156,6 +156,30 @@
   #smGrid td.ym { background: #fff2cc; }
   #smGrid td.rn { text-align: right; }
   #smGrid td.cn { text-align: center; }
+  #smGrid td.go { cursor: pointer; }
+  #smGrid td.go:hover { box-shadow: inset 0 0 0 2px #7f95c2; }
+  /* 코치 정산 상세 창 (통합 현황에서 코치 정산 칸을 누르면) */
+  #stl { position: fixed; inset: 0; background: rgba(11,29,58,.35); display: flex; align-items: flex-start; justify-content: center; z-index: 25; padding: 4vh 0; }
+  #stl .box { background: #fff; border-radius: 14px; padding: 18px 22px 22px; width: min(1180px, 94vw); max-height: 92vh; overflow: auto; box-shadow: 0 8px 32px rgba(0,0,0,.2); }
+  #stl .hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; position: sticky; top: -18px; background: #fff; padding: 4px 0 10px; z-index: 1; }
+  #stl .hd h2 { margin: 0; font-size: 18px; color: var(--navy); }
+  #stl .hd .sp { flex: 1; }
+  #stl .chip { background: #eef1f6; border-radius: 14px; padding: 2px 10px; font-size: 13px; color: var(--navy); font-weight: 700; }
+  #stl table { width: 100%; border-collapse: collapse; }
+  #stl th { font-size: 12px; color: var(--muted); text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--line); background: #f7f8fb; white-space: nowrap; }
+  #stl td { font-size: 13px; padding: 5px 7px; border-bottom: 1px solid #eef0f4; vertical-align: top; }
+  #stl td.r, #stl th.r { text-align: right; white-space: nowrap; }
+  #stl tr.go { cursor: pointer; } #stl tr.go:hover td { background: #f5f7fb; }
+  #stl tr.warn td { color: #cc0000; }
+  #stl tr.tot td { font-weight: 700; background: #f7f8fb; }
+  #stl td.hl, #stl th.hl { background: #fff2cc; }
+  #stl .sum { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 14px; }
+  #stl .sum .num { min-width: 150px; }
+  #stl .sum .num.big { background: #fff2cc; }
+  #stl .sum .num.done { background: #eef7ee; }
+  #stl .form { display: grid; grid-template-columns: 130px 110px 110px 120px 110px 1fr auto; gap: 8px; align-items: end; background: #f7f8fb; border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+  #stl .form label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  #stl .form input, #stl .form select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: #fff; }
   /* 지출 (관리자) */
   #expView { display: flex; align-items: flex-start; gap: 18px; padding: 18px 20px 60px; }
   #expForm { width: 320px; flex: none; position: sticky; top: 72px; }
@@ -260,7 +284,7 @@
       <span id="smState" class="muted" style="font-size:12px"></span>
       <button onclick="loadSm('')">새로 받기</button>
     </div>
-    <div class="muted" style="padding:8px 20px 0;font-size:12px">시트 「통합 현황」 탭을 그대로 보여 줍니다 (보기만). 달을 바꾸면 <b>시트 A3 기준년월도 그 달로 바뀌고</b> 코치 정산도 다시 계산돼요 (몇 초 걸림). 노란 줄 = 고른 달.</div>
+    <div class="muted" style="padding:8px 20px 0;font-size:12px">시트 「통합 현황」 탭을 그대로 보여 줍니다. <b>달 줄을 누르면 그 달</b>, 연별 현황 줄 = 그 해, 사업자별 지출 = 지출 탭, <b>코치 정산 칸 = 정산 상세</b>(정산 내역·송금·기준, 송금 적기). 달을 바꾸면 <b>시트 A3 기준년월도 그 달로 바뀌고</b> 코치 정산도 다시 계산돼요 (몇 초 걸림). 노란 줄 = 고른 달.</div>
     <div id="smWrap"><div id="smGrid"><div class="muted">불러오는 중…</div></div></div>
   </div>
   <div id="expView" class="hidden">
@@ -283,6 +307,7 @@
 </div>
 <div id="toasts"></div>
 <div id="appHelpPage" class="hidden"></div>
+<div id="stl" class="hidden" onclick="if(event.target===this)stlClose()"><div class="box" id="stlBox"></div></div>
 <div id="ask" class="hidden"><div class="box"><b>한 번 더 확인해 주세요</b><div class="tx" id="askText"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button onclick="askAnswer(false)">취소</button><button class="main" id="askYes" onclick="askAnswer(true)">그래도 저장</button></div></div></div>
 
@@ -586,6 +611,7 @@
   document.addEventListener('keydown', function (e) {
     if ($('app').classList.contains('hidden') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     if (!$('ask').classList.contains('hidden')) return;
+    if (!$('stl').classList.contains('hidden')) { if (e.key === 'Escape') stlClose(); return; }
     if (e.key === '/') { e.preventDefault(); view('mem'); $('memQ').focus(); return; }
     if (S.view !== 'day') return;
     if (e.key === 'ArrowLeft') go(-1);
@@ -878,12 +904,14 @@
     var change = ym && (!SMV.data || ym !== SMV.data.ym);
     $('smState').textContent = change ? ym + '로 바꾸는 중… (시트 정산도 다시 계산, 몇 초)' : '새로 확인 중…';
     if (!SMV.data) $('smGrid').innerHTML = '<div class="muted">불러오는 중…</div>';
+    if (change) ST.data = null;   // 정산 내역 탭도 그 달로 다시 그려지므로 받아 둔 정산은 버림
     api('waStaffSummary', [token(), change ? ym : '']).then(function (x) {
       if (gen !== SMV.gen) return;
       SMV.data = x; $('smState').textContent = ''; if (S.view === 'sm') drawSm(x);
+      var af = SMV.after; SMV.after = null; if (af) af(x);
     }).catch(function (e) {
       if (gen !== SMV.gen) return;
-      $('smState').textContent = '';
+      $('smState').textContent = ''; SMV.after = null;
       if (SMV.data) { drawSm(SMV.data); toast(e.message); } else $('smGrid').innerHTML = '<div class="msg">' + esc(e.message) + '</div>';
     });
   }
@@ -910,25 +938,268 @@
         for (var r2 = r + 1; r2 < V.length && V[r2][c] !== ''; r2++) if (V[r2][c] === yr) for (var k = 0; k < 4; k++) hi[r2 + ',' + (c + k)] = 1;
       });
     });
+    var act = smActs(V);   // 누를 수 있는 칸: { '줄,칸': [하는 일, 설명] }
     // 시트처럼: 왼쪽 정렬 글자는 오른쪽 빈칸(글자·배경 없음)으로 넘쳐 보이게 → 그 빈칸들을 합쳐 한 칸(colspan)으로
-    var free = function (r, c) { return V[r][c] === '' && !x.bg[r][c] && !hi[r + ',' + c]; };
+    var free = function (r, c, c0) { var a = act[r + ',' + c], a0 = act[r + ',' + c0]; return V[r][c] === '' && !x.bg[r][c] && !hi[r + ',' + c] && (!a || (a0 && a[0] === a0[0])); };
     var h = '<table>';
     V.forEach(function (row, r) {
       h += '<tr>';
       for (var c = 0; c < row.length; c++) {
         var t = row[c], bg = x.bg[r][c], cls = [], span = 1;
-        if (t !== '' && t.indexOf('\n') < 0 && !x.al[r][c]) while (c + span < row.length && free(r, c + span)) span++;
+        if (t !== '' && t.indexOf('\n') < 0 && !x.al[r][c]) while (c + span < row.length && free(r, c + span, c)) span++;
         if (t.indexOf('\n') >= 0) cls.push('ml');
         if (hi[r + ',' + c] && (!bg || bg === '#f3f3f3')) cls.push('ym');
         if (x.al[r][c] === 'r') cls.push('rn'); else if (x.al[r][c] === 'c') cls.push('cn');
         if (t === '' && !bg) cls.push('e');
+        var ac = act[r + ',' + c];
+        if (ac) cls.push('go');
         var st = (bg && cls.indexOf('ym') < 0 ? 'background:' + bg + ';' : '') + (x.b[r][c] ? 'font-weight:700;' : '') + (x.fc[r][c] ? 'color:' + x.fc[r][c] + ';' : '');
-        h += '<td' + (span > 1 ? ' colspan="' + span + '"' : '') + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + (st ? ' style="' + st + '"' : '') + '>' + esc(t) + '</td>';
+        h += '<td' + (ac ? ' onclick="' + ac[0] + '" title="' + esc(ac[1]) + '"' : '') + (span > 1 ? ' colspan="' + span + '"' : '') + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + (st ? ' style="' + st + '"' : '') + '>' + esc(t) + '</td>';
         c += span - 1;
       }
       h += '</tr>';
     });
     $('smGrid').innerHTML = h + '</table>';
+  }
+
+  /**
+   * 통합 현황에서 누를 수 있는 칸 찾기 (시트 글자로 구역을 알아냄)
+   *  - 'yyyy-mm' 달 줄 → 그 달 (월별 정산 합계 줄은 그 달 정산 상세까지)
+   *  - 연별 현황 해 줄 → 그 해 · 사업자별 지출 → 지출 탭 · 코치 정산 표 → 정산 상세
+   */
+  function smActs(V) {
+    var act = {}, q = function (v) { return "'" + String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; };
+    var set = function (r, c, fn, tip) { if (!act[r + ',' + c]) act[r + ',' + c] = [fn, tip]; };
+    var stRow = -1, smRow = -1;
+    V.forEach(function (row, r) { row.forEach(function (t, c) {
+      if (c === 0 && t.indexOf('[코치 정산]') === 0) stRow = r;
+      if (c === 0 && t.indexOf('[월별 정산 합계]') === 0) smRow = r;
+    }); });
+    // 코치 정산 표
+    if (stRow >= 0) {
+      var hd = V[stRow + 1] || [], cs = [];
+      for (var j = 1; j < hd.length && /에게$/.test(hd[j]); j++) cs.push(hd[j].replace(/에게$/, ''));
+      var end = smRow >= 0 ? smRow : Math.min(V.length, stRow + cs.length + 8);
+      for (var r = stRow; r < end; r++) {
+        var from = r >= stRow + 2 && r < stRow + 2 + cs.length ? V[r][0] : '';
+        for (var c = 0; c <= Math.max(cs.length, 0); c++) {
+          if (r !== stRow && r !== stRow + 1 && !from && V[r][c] === '') continue;
+          if (from && c > 0) {
+            var to = cs[c - 1];
+            if (to === from) set(r, c, 'stlOpen({c:' + q(from) + '})', from + ' 정산 모두 보기');
+            else set(r, c, 'stlOpen({a:' + q(from) + ',b:' + q(to) + '})', from + ' → ' + to + ' 정산 내역 보기');
+          } else if (from) set(r, c, 'stlOpen({c:' + q(from) + '})', from + ' 정산 모두 보기');
+          else if (r === stRow + 1 && c > 0 && cs[c - 1]) set(r, c, 'stlOpen({c:' + q(cs[c - 1]) + '})', cs[c - 1] + ' 정산 모두 보기');
+          else set(r, c, 'stlOpen({})', '이 달 정산 상세 (내역·송금·기준)');
+        }
+      }
+    }
+    // 월별 정산 합계 (머리 + 12달)
+    if (smRow >= 0) {
+      var mh = V[smRow + 1] || [];
+      set(smRow, 0, 'stlOpen({})', '이 달 정산 상세 (내역·송금·기준)');
+      for (var c2 = 1; c2 < mh.length && mh[c2] !== ''; c2++) set(smRow + 1, c2, 'stlOpen({c:' + q(mh[c2]) + '})', mh[c2] + ' 정산 모두 보기');
+      for (var r2 = smRow + 2; r2 < Math.min(V.length, smRow + 14); r2++) {
+        var ym2 = V[r2][0]; if (!/^\d{4}-\d{2}$/.test(ym2)) continue;
+        for (var c3 = 0; c3 < V[r2].length && (c3 === 0 || mh[c3]); c3++)
+          set(r2, c3, 'smStl(' + q(ym2) + ',' + q(c3 ? mh[c3] : '') + ')', ym2 + (c3 ? ' ' + mh[c3] : '') + ' 정산 상세 (그 달로 바꾸고 열기)');
+      }
+    }
+    V.forEach(function (row, r) { row.forEach(function (t, c) {
+      // 달 줄: 그 칸부터 빈칸 전까지 → 그 달
+      if (r > 2 && /^\d{4}-\d{2}$/.test(t)) for (var k = c; k < row.length && row[k] !== ''; k++) set(r, k, 'loadSm(' + q(t) + ')', t + '로 바꾸기');
+      // 연별 현황: '연도' 머리 아래 해 줄 (4칸)
+      if (t === '연도') for (var r3 = r + 1; r3 < V.length && /^\d{4}$/.test(V[r3][c]); r3++) for (var k2 = 0; k2 < 4; k2++) set(r3, c + k2, 'smYear(' + q(V[r3][c]) + ')', V[r3][c] + '년으로 바꾸기');
+      // 사업자별 지출: 제목부터 빈 줄 두 개가 나올 때까지 4칸 → 지출 탭
+      if (t.indexOf('[사업자별 지출]') === 0) {
+        for (var r4 = r, blank = 0; r4 < V.length && blank < 2; r4++) {
+          var any = false;
+          for (var k3 = 0; k3 < 4; k3++) if ((V[r4][c + k3] || '') !== '') any = true;
+          if (r4 > r && (V[r4][c] || '').indexOf('[') === 0) break;
+          blank = any ? 0 : blank + 1;
+          if (any) for (var k4 = 0; k4 < 4; k4++) set(r4, c + k4, 'smExp()', '지출 탭에서 이 달 지출 보기');
+        }
+      }
+    }); });
+    return act;
+  }
+  function smYear(y) {
+    var cur = (SMV.data && SMV.data.ym) || S.today.slice(0, 7), ms = (SMV.data && SMV.data.months) || [], ym = y + cur.slice(4);
+    if (ms.length && ms.indexOf(ym) < 0) ym = ms.filter(function (m) { return m.slice(0, 4) === y; }).sort().pop() || '';
+    if (!ym) { toast(y + '년은 고를 수 있는 달이 없어요.'); return; }
+    loadSm(ym);
+  }
+  function smExp() { EX.ym = (SMV.data && SMV.data.ym) || S.today.slice(0, 7); view('exp'); }
+  /** 월별 정산 합계 줄: 그 달이면 바로 정산 상세, 다른 달이면 그 달로 바꾼 뒤 열기 */
+  function smStl(ym, coach) {
+    var f = coach ? { c: coach } : {};
+    if (SMV.data && SMV.data.ym === ym) { stlOpen(f); return; }
+    SMV.after = function (x) { if (x.ym === ym && S.view === 'sm') stlOpen(f); };
+    loadSm(ym);
+  }
+
+  // ---------------- 코치 정산 상세 (정산 내역 · 정산 송금 · 정산 기준) ----------------
+  //  서버 waStaffSettle: 시트 '정산 내역'(A3 달)·'정산 기준'·'정산 송금' 탭을 읽기만. 송금 적기는 waStaffSettlePay (staffDo)
+  var ST = { data: null, f: {}, tab: 'log', gen: 0, busy: false };
+  function stlOpen(f) {
+    ST.f = f || {}; ST.tab = 'log'; ST.keepForm = false;
+    $('stl').classList.remove('hidden');
+    stlDraw(); stlLoad();
+  }
+  function stlClose() { $('stl').classList.add('hidden'); }
+  function stlLoad() {
+    var gen = ++ST.gen; ST.busy = true; stlDraw();
+    api('waStaffSettle', [token()]).then(function (d) { if (gen !== ST.gen) return; ST.busy = false; ST.data = d; stlDraw(); })
+      .catch(function (e) { if (gen !== ST.gen) return; ST.busy = false; if (ST.data) { stlDraw(); toast(e.message); } else $('stlBox').innerHTML = '<div class="msg">' + esc(/알 수 없는 요청/.test(e.message) ? '웹앱.서버.gs 새 판이 필요해요. 편집기에 붙여넣고 「새 버전」으로 배포해 주세요.' : e.message) + '</div><div class="acts" style="margin-top:10px"><button onclick="stlClose()">닫기</button></div>'; });
+  }
+  function stlSet(f, tab) { ST.f = f; if (tab) ST.tab = tab; ST.keepForm = false; stlDraw(); }
+  function stlTab(t) { ST.tab = t; ST.keepForm = false; stlDraw(); }
+  function stCoachOf(l) { return String(l.coach || '').replace(/\s*트레이닝$/, ''); }
+  /** 한 줄이 만드는 돈 흐름: [[보내는, 받는, 금액]] (정산 계산 stCompute_ 와 같은 방향) */
+  function stMoves(l) {
+    var C = stCoachOf(l), out = [];
+    if (l.cAmt) out.push([l.recv, C, l.cAmt]);
+    if (l.oAmt && l.other && l.other !== C) out.push([l.recv, l.other, l.oAmt]);
+    return out;
+  }
+  function stPairs(d) {
+    var g = {};
+    d.lines.forEach(function (l) { stMoves(l).forEach(function (m) { var k = m[0] + '>' + m[1]; g[k] = (g[k] || 0) + m[2]; }); });
+    return g;
+  }
+  /** 두 코치 사이 정리: a가 b에게 줄 돈(g)·반대(back)·차액·보냄·남음 (시트 정산 표와 같은 계산) */
+  function stPair(d, a, b) {
+    var g = stPairs(d), ab = g[a + '>' + b] || 0, ba = g[b + '>' + a] || 0, net = ab - ba;
+    var p = net >= 0 ? a : b, r = net >= 0 ? b : a, amt = Math.abs(net);
+    var sent = d.paid[p + '>' + r] || 0, back = d.paid[r + '>' + p] || 0;
+    return { ab: ab, ba: ba, payer: p, payee: r, net: amt, sent: sent, back: back, left: amt - sent + back };
+  }
+  function stLineIn(l, f) {
+    var C = stCoachOf(l), ms = stMoves(l);
+    if (f.a) return ms.some(function (m) { return (m[0] === f.a && m[1] === f.b) || (m[0] === f.b && m[1] === f.a); }) ||
+      (!ms.length && ((l.recv === f.a && C === f.b) || (l.recv === f.b && C === f.a)));   // ⚠️ 기준 없는 줄도
+    if (f.c) return l.recv === f.c || C === f.c || (l.other === f.c && l.oAmt);
+    return true;
+  }
+  function stPayIn(p, f) {
+    if (f.a) return (p.from === f.a && p.to === f.b) || (p.from === f.b && p.to === f.a);
+    if (f.c) return p.from === f.c || p.to === f.c;
+    return true;
+  }
+  function stlDraw() {
+    var d = ST.data, f = ST.f, box = $('stlBox');
+    var title = f.a ? f.a + ' ↔ ' + f.b : f.c ? f.c + ' 관련' : '전체';
+    var h = '<div class="hd"><h2>코치 정산 · ' + esc(d ? d.ym : (SMV.data && SMV.data.ym) || '') + '</h2><span class="chip">' + esc(title) + '</span>' +
+      (f.a || f.c ? '<button onclick="stlSet({})">전체 보기</button>' : '') +
+      '<span class="sp"></span>' + (ST.busy ? '<span class="muted" style="font-size:12px">' + (d ? '새로 확인 중…' : '불러오는 중…') + '</span>' : '') +
+      '<button onclick="stlLoad()">새로 받기</button><button onclick="stlClose()">닫기 (Esc)</button></div>';
+    if (!d) { box.innerHTML = h + '<div class="muted">불러오는 중…</div>'; return; }
+    var smYm = SMV.data && SMV.data.ym;
+    if (smYm && d.ym !== smYm) h += '<div class="msg">정산 내역 탭은 ' + esc(d.ym) + ' 기준이에요 (통합 현황은 ' + esc(smYm) + '). 통합 현황 「새로 받기」 뒤 다시 열어 주세요.</div>';
+    // 요약
+    if (f.a) {
+      var P = stPair(d, f.a, f.b);
+      h += '<div class="sum"><div class="num"><b>' + won(P.ab) + '</b><span>' + esc(f.a) + ' → ' + esc(f.b) + ' 줄 돈</span></div>' +
+        '<div class="num"><b>' + won(P.ba) + '</b><span>' + esc(f.b) + ' → ' + esc(f.a) + ' 줄 돈</span></div>' +
+        '<div class="num"><b>' + won(P.net) + '</b><span>차액 = ' + esc(P.payer) + ' → ' + esc(P.payee) + ' 보낼 돈</span></div>' +
+        '<div class="num"><b>' + won(P.sent - P.back) + '</b><span>보냄 (정산 송금 탭)</span></div>' +
+        '<div class="num ' + (P.left === 0 ? 'done' : 'big') + '"><b>' + (P.left < 0 ? '−' + won(-P.left) : won(P.left)) + '</b><span>' + (P.left === 0 ? '남음 · 이 달 정산 끝' : P.left < 0 ? '더 보냄' : '남음 = 더 보낼 돈') + '</span></div></div>';
+    } else {
+      var g = stPairs(d), keys = {};
+      Object.keys(g).concat(Object.keys(d.paid)).forEach(function (k) { var ab = k.split('>'), x = ab[0] < ab[1] ? ab[0] + '>' + ab[1] : ab[1] + '>' + ab[0]; keys[x] = 1; });
+      var rows = Object.keys(keys).map(function (k) { var ab = k.split('>'); return [ab[0], ab[1], stPair(d, ab[0], ab[1])]; })
+        .filter(function (x) { return !f.c || x[0] === f.c || x[1] === f.c; });
+      h += '<table style="margin-bottom:14px"><tr><th>누가 → 누구에게</th><th class="r">줄 돈 전체</th><th class="r">반대로 줄 돈</th><th class="r">차액 (보낼 돈)</th><th class="r">보냄</th><th class="r">남음</th><th></th></tr>' +
+        (rows.length ? rows.map(function (x) {
+          var P2 = x[2];
+          return '<tr class="go" onclick="stlSet({a:\'' + esc(P2.payer) + '\',b:\'' + esc(P2.payee) + '\'})"><td><b>' + esc(P2.payer) + ' → ' + esc(P2.payee) + '</b></td><td class="r">' + won(P2.payer === x[0] ? P2.ab : P2.ba) + '</td><td class="r">' + won(P2.payer === x[0] ? P2.ba : P2.ab) + '</td>' +
+            '<td class="r"><b>' + won(P2.net) + '</b></td><td class="r">' + won(P2.sent - P2.back) + '</td><td class="r ' + (P2.left ? 'hl' : '') + '"><b' + (P2.left < 0 ? ' style="color:#cc0000"' : '') + '>' + (P2.left < 0 ? '−' + won(-P2.left) + ' (더 보냄)' : won(P2.left)) + '</b></td><td class="muted">자세히 ›</td></tr>';
+        }).join('') : '<tr><td colspan="7" class="muted">이 달은 정산할 것이 없습니다.</td></tr>') + '</table>';
+    }
+    var lines = d.lines.filter(function (l) { return stLineIn(l, f); }), pays = d.pays.filter(function (p) { return stPayIn(p, f); });
+    var tb = function (k, t) { return '<button class="' + (ST.tab === k ? 'on' : '') + '" onclick="stlTab(\'' + k + '\')">' + t + '</button>'; };
+    h += '<div class="acts" style="display:flex;gap:6px;margin-bottom:10px">' + tb('log', '정산 내역 ' + lines.length + '회') + tb('pay', '정산 송금 ' + pays.length + '건 · 송금 적기') + tb('base', '정산 기준') + '</div>';
+    if (ST.tab === 'log') h += stlLog(d, f, lines);
+    else if (ST.tab === 'pay') h += stlPay(d, f, pays);
+    else h += stlBase(d, f, lines);
+    var keepY = box.scrollTop, keepF = document.activeElement && document.activeElement.id, keepV = {};
+    ['stDay', 'stFrom', 'stTo', 'stAmt', 'stYm', 'stMemo'].forEach(function (id) { if ($(id)) keepV[id] = $(id).value; });
+    box.innerHTML = h;
+    if (ST.tab === 'pay' && ST.keepForm) Object.keys(keepV).forEach(function (id) { if ($(id)) $(id).value = keepV[id]; });
+    ST.keepForm = ST.tab === 'pay';
+    box.scrollTop = keepY; if (keepF && $(keepF)) $(keepF).focus();
+  }
+  function stlLog(d, f, lines) {
+    var h = '<div class="muted" style="font-size:12px;margin-bottom:6px">' + esc(d.note) + '</div>';
+    if (!lines.length) return h + '<div class="muted">' + (f.a || f.c ? '이 코치의 정산 줄이 없어요.' : '정산할 레슨이 없어요.') + '</div>';
+    var tot = {}, warn = 0;
+    h += '<table><tr><th>날짜</th><th>시간</th><th>회원</th><th>레슨 코치</th><th>결제권</th><th>받은 사람</th><th class="r">기준 금액</th><th>이 줄 정산 (누가 → 누구에게)</th><th>설명</th></tr>';
+    lines.forEach(function (l) {
+      var ms = stMoves(l);
+      if (l.why.indexOf('⚠️') === 0) warn++;
+      ms.forEach(function (m) { if (!f.a || (m[0] === f.a && m[1] === f.b) || (m[0] === f.b && m[1] === f.a)) { var k = m[0] + ' → ' + m[1]; tot[k] = (tot[k] || 0) + m[2]; } });
+      h += '<tr class="' + (l.why.indexOf('⚠️') === 0 ? 'warn' : '') + '"><td style="white-space:nowrap">' + esc(l.day.slice(5).replace('-', '/')) + '</td><td>' + esc(l.time) + '</td><td><b>' + esc(l.name) + '</b></td><td>' + esc(l.coach) + '</td><td>' + esc(l.item) + '</td><td>' + esc(l.recv) + '</td>' +
+        '<td class="r">' + (l.base ? won(l.base) : '') + '</td><td style="white-space:nowrap">' + ms.map(function (m) { return esc(m[0]) + ' → ' + esc(m[1]) + ' <b>' + won(m[2]) + '</b>'; }).join('<br>') + '</td>' +
+        '<td class="muted" style="font-size:12px">' + esc(l.why) + '</td></tr>';
+    });
+    h += '<tr class="tot"><td colspan="7">합계 ' + lines.length + '회' + (warn ? ' · ⚠️ 기준 없음 ' + warn + '회 (0원으로 계산, 정산 기준 탭을 채워 주세요)' : '') + '</td><td colspan="2">' +
+      Object.keys(tot).map(function (k) { return esc(k) + ' <b>' + won(tot[k]) + '</b>'; }).join(' · ') + '</td></tr></table>';
+    return h;
+  }
+  function stlPay(d, f, pays) {
+    var cs = d.coaches || [], ms = ((SMV.data && SMV.data.months) || []).slice();
+    if (ms.indexOf(d.ym) < 0) ms.unshift(d.ym);
+    var from = '', to = '', amt = '';
+    if (f.a) { var P = stPair(d, f.a, f.b); from = P.payer; to = P.payee; if (P.left > 0) amt = P.left; }
+    else if (f.c) from = f.c;
+    var opt = function (sel) { return '<option value="">고르기</option>' + cs.map(function (c) { return '<option' + (c === sel ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join(''); };
+    var h = '<div class="form"><div><label>보낸 날</label><input type="date" id="stDay" value="' + esc(S.today) + '"></div>' +
+      '<div><label>보낸 코치</label><select id="stFrom">' + opt(from) + '</select></div>' +
+      '<div><label>받은 코치</label><select id="stTo">' + opt(to) + '</select></div>' +
+      '<div><label>금액 (원)</label><input type="text" id="stAmt" inputmode="numeric" value="' + esc(amt) + '" placeholder="예: 50000" onkeydown="if(event.key===\'Enter\')stlSave()"></div>' +
+      '<div><label>정산 달</label><select id="stYm">' + ms.map(function (m) { return '<option' + (m === d.ym ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label>메모</label><input type="text" id="stMemo" placeholder="선택" onkeydown="if(event.key===\'Enter\')stlSave()"></div>' +
+      '<div><button class="main" onclick="stlSave()">송금 적기</button></div></div>' +
+      '<div class="muted" style="font-size:12px;margin:-6px 0 12px">시트 「정산 송금」 탭 맨 위에 들어가고, 통합 현황 정산 표의 「보냄 · 남음」이 바로 바뀌어요. 고치기·지우기는 시트 정산 송금 탭에서.' + (f.a ? ' 금액 칸에는 남은 돈이 미리 들어가 있어요.' : '') + '</div>';
+    var sum = 0;
+    h += '<table><tr><th>보낸 날</th><th>보낸 코치</th><th>받은 코치</th><th class="r">금액</th><th>메모</th></tr>' +
+      (pays.length ? pays.map(function (p) { sum += p.amt; return '<tr><td>' + esc(p.day) + '</td><td><b>' + esc(p.from) + '</b></td><td><b>' + esc(p.to) + '</b></td><td class="r">' + won(p.amt) + '</td><td class="muted">' + esc(p.memo) + '</td></tr>'; }).join('') +
+        '<tr class="tot"><td colspan="3">합계 ' + pays.length + '건</td><td class="r">' + won(sum) + '</td><td></td></tr>'
+        : '<tr><td colspan="5" class="muted">' + esc(d.ym) + ' 정산으로 보낸 기록이 없어요.</td></tr>') + '</table>';
+    return h;
+  }
+  function stlSave() {
+    var day = $('stDay').value, from = $('stFrom').value, to = $('stTo').value, amt = $('stAmt').value.replace(/[^\d]/g, ''), ym = $('stYm').value, memo = $('stMemo').value;
+    if (!from || !to) { toast('보낸 코치·받은 코치를 골라 주세요.', false); return; }
+    if (from === to) { toast('보낸 코치와 받은 코치가 같아요.', false); return; }
+    if (!amt || +amt <= 0) { toast('금액을 넣어 주세요.', false); $('stAmt').focus(); return; }
+    askQ(ym + ' 정산\n' + from + ' → ' + to + ' ' + won(amt) + (memo ? '\n메모: ' + memo : '') + '\n\n정산 송금 탭에 적을까요?', function () {
+      $('stAmt').value = ''; $('stMemo').value = '';
+      staffDo('정산 송금 적기', 'waStaffSettlePay', [day, from, to, amt, ym, memo], function () {
+        if ($('stAmt')) { $('stAmt').value = amt; $('stMemo').value = memo; }   // 실패하면 적은 내용을 되살림
+      }, null, function (r) {
+        if (r.sum) { SMV.data = r.sum; if (S.view === 'sm') drawSm(r.sum); }
+        if (r.settle) { ST.data = r.settle; if (!$('stl').classList.contains('hidden')) stlDraw(); }
+      });
+    }, null, '송금 적기');
+  }
+  function stlBase(d, f, lines) {
+    var hd = d.base.head || [], rows = d.base.rows || [];
+    if (!hd.length) return '<div class="muted">시트에 「정산 기준」 탭이 없어요. 시트 메뉴 [🛠️ 관리 > 정산 다시 계산]을 누르면 만들어져요.</div>';
+    var use = {}; lines.forEach(function (l) { use[l.item] = (use[l.item] || 0) + 1; });
+    var hiC = f.a ? [f.a, f.b] : f.c ? [f.c] : [];
+    var h = '<div class="info" style="margin:0 0 10px">· <b>회당 기준 금액</b> = 그 결제권 1회 레슨의 정산 금액 (결제 금액·횟수를 바꿔도 이 금액으로 계산)<br>' +
+      '· 결제 코치(' + esc((d.payees || []).join('·')) + ')끼리 서로의 결제권으로 레슨하면 <b>기준 금액 전부</b>를 레슨한 코치가 받아요<br>' +
+      '· 그 외 코치는 자기 칸 금액(비어 있으면 2행 <b>기본 비율(%)</b> × 기준 금액)을 받고, 남은 돈은 결제받은 코치와 다른 결제 코치가 반씩<br>' +
+      '· 고치기는 시트 「정산 기준」 탭에서 (고친 뒤 통합 현황 「새로 받기」 또는 시트 메뉴 [정산 다시 계산])</div>';
+    h += '<table><tr>' + hd.map(function (t, j) { return '<th class="' + (j > 0 && j < hd.length - 1 ? 'r' : '') + (hiC.indexOf(t) >= 0 ? ' hl' : '') + '">' + esc(t) + '</th>'; }).join('') + '<th class="r">이 달 정산 줄</th></tr>';
+    rows.forEach(function (r, i) {
+      var n = use[r[0]] || 0;
+      h += '<tr' + (i === 0 ? ' style="background:#fff8e6"' : '') + '>' + hd.map(function (t, j) {
+        return '<td class="' + (j > 0 && j < hd.length - 1 ? 'r' : '') + (hiC.indexOf(t) >= 0 ? ' hl' : '') + '"' + (j === 0 && (n || i === 0) ? ' style="font-weight:700"' : '') + '>' + esc(r[j] || '') + (i === 0 && j > 1 && j < hd.length - 1 && r[j] !== '' ? '%' : '') + '</td>';
+      }).join('') + '<td class="r">' + (n ? '<b>' + n + '회</b>' : (i === 0 ? '' : '<span class="muted">-</span>')) + '</td></tr>';
+    });
+    return h + '</table>';
   }
 
   // ---------------- 지출 (관리자만. 서버 waStaffExpenses·waStaffAddExpense 도 관리자만) ----------------
@@ -1031,7 +1302,10 @@
         '<li>마감 시간이거나 정원이 찼어도 그대로 저장돼요 (알림에 참고로 표시).</li><li><b>결제 전이어도 괜찮아요.</b> 나중에 결제를 등록하면 이 레슨이 그 결제권에 자동으로 연결되어 회수가 빠져요. 단, 결제권 종류가 그 코치에 맞아야 해요 (예: 문코치 레슨 → 문코치 전용권 또는 통합권).</li></ol>' +
         (A ? '<h3>결제 등록 <span class="who adm">관리자만</span></h3><ol><li>회원 화면의 「＋ 결제 등록」.</li><li>결제권을 고르면 금액·횟수·「쓸 수 있는 예약」이 상품 탭 값으로 채워져요 (바꿀 수 있음). 없으면 「직접 입력」.</li>' +
           '<li>결제일·결제수단·받은 사람·메모를 확인하고 「결제 등록」. 결제 전에 잡힌 예약·당일레슨이 있으면 자동으로 연결돼요.</li><li>결제를 고치거나 지우는 일은 시트 결제 탭에서 해 주세요 (지운 뒤에는 [🛠️ 관리 > 잔여 회수 전체 다시 계산]).</li></ol>' : '')],
-      A ? ['h-sm', '통합 현황', '<ol><li>시트 「통합 현황」 탭을 그대로 보여 줘요 (당월·누적 집계, 월별표, 연별 현황, 코치별 받은 금액, 사업자별 지출, 코치 정산, 오른쪽 아래 메모). 여기서는 <b>보기만</b> 돼요.</li>' +
+      A ? ['h-sm', '통합 현황', '<ol><li>시트 「통합 현황」 탭을 그대로 보여 줘요 (당월·누적 집계, 월별표, 연별 현황, 코치별 받은 금액, 사업자별 지출, 코치 정산, 오른쪽 아래 메모). 숫자는 시트에서만 고쳐요.</li>' +
+        '<li><b>눌러서 이동</b>: 달 줄(누적 집계·코치별 받은 금액) = 그 달로, 연별 현황 줄 = 그 해로, 사업자별 지출 = 지출 탭 그 달.</li>' +
+        '<li><b>코치 정산 칸을 누르면 정산 상세 창</b>: 「차코치 → 최충연」 칸 = 두 코치 사이만 (줄 돈·차액·보냄·남음), 코치 이름 = 그 코치 관련, 제목 = 전체. 창 안 [정산 내역](레슨 한 줄씩, 누가 누구에게 얼마) [정산 송금](보낸 기록 + <b>송금 적기</b>) [정산 기준](결제권별 회당 금액·코치 몫). 월별 정산 합계의 달 줄 = 그 달로 바꾼 뒤 창을 열어요.</li>' +
+        '<li>송금 적기: 보낸 날·보낸 코치·받은 코치·금액·정산 달·메모 → 「송금 적기」 → 확인. 시트 「정산 송금」 탭 맨 위에 들어가고 정산 표 「보냄 · 남음」이 바로 바뀌어요. 고치기·지우기는 시트에서.</li>' +
         '<li>◀ ▶ 또는 달 고르기로 달을 바꾸면 <b>시트 A3 기준년월도 그 달로 바뀌고</b> 코치 정산·정산 내역 탭도 다시 계산돼요 (몇 초 걸림).</li>' +
         '<li>노란 줄 = 고른 달. 결제·지출을 넣은 뒤 숫자가 그대로면 「새로 받기」.</li></ol>', true] : null,
       A ? ['h-exp', '지출', '<ol><li>왼쪽에서 구분(클리닉지출/마스터지출)·날짜·항목·금액·내용을 넣고 「지출 등록」 (금액 칸에서 <kbd>Enter</kbd>도 됨). 구분·날짜는 남아 있어 이어서 넣기 편해요.</li>' +
