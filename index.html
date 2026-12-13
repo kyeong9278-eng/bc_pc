@@ -398,15 +398,18 @@
     if (gen !== undefined && gen !== DC.gen) return;
     var v = Number(r.ver) || 0, cur = Number(DC.ver) || 0;
     if (v && cur && v < cur) return;
-    if (v && cur && v > cur) DC.days = {};
+    if (v && cur && v > cur) Object.keys(DC.days).forEach(function (k) { DC.days[k].at = 0; });   // 다른 곳에서 바뀜: 버리지 않고 '오래됨'으로 (그림은 그대로, 다시 받음)
     if (v) DC.ver = r.ver;
     r.list.forEach(function (o) { if (o && o.day) DC.days[o.day] = { d: o, at: Date.now() }; });
   }
   function clearDays() { DC.days = {}; DC.ver = ''; DC.gen++; DC.busy = false; DC.want = {}; }
+  /** 저장한 뒤: 받아 둔 날은 버리지 않고 '오래됨'으로만 (늦게 온 예전 응답은 세대 번호로 버림) → 화면은 바로 보이고 뒤에서 다시 받음 */
+  function staleDays() { Object.keys(DC.days).forEach(function (k) { DC.days[k].at = 0; }); DC.ver = ''; DC.gen++; DC.busy = false; DC.want = {}; }
+  function fresh(d) { return !!DC.days[d] && Date.now() - DC.days[d].at <= 300000; }
   /** 앞뒤 날짜를 뒤에서 미리 받아 둠: 어제·내일·모레 먼저, 그다음 앞 3일 ~ 뒤 10일 */
   function prefetch(day) {
     if (DC.busy || !day) return;
-    var pick = function (ks) { return ks.map(function (k) { return addDays(day, k); }).filter(function (d) { return !DC.days[d]; }); };
+    var pick = function (ks) { return ks.map(function (k) { return addDays(day, k); }).filter(function (d) { return !fresh(d); }); };
     var need = pick([-1, 1, 2]), first = need.length > 0;
     if (!first) need = pick([-3, -2, 3, 4, 5, 6, 7, 8, 9, 10]);
     if (!need.length) return;
@@ -548,7 +551,7 @@
     var view = S.day;
     api('waStaffDo', [token(), fn, args, view]).then(function (r) {
       S.saving--; savingBar();
-      clearDays(); M.stale = true; MD.stale = true; schSoon();
+      staleDays(); M.stale = true; MD.stale = true; schSoon();
       if (r && r.dayData) keep({ ver: r.dayData.ver, list: [r.dayData] });
       if (r && r.redraw) api('waStaffAfter', [token(), r.redraw]).catch(function () {});   // 시트 출석부·스케줄은 뒤에서
       if (r && r.ok) {
@@ -727,7 +730,7 @@
   }
 
   // ---------------- 스케줄 (시트 스케줄 탭과 같은 4주 보기) ----------------
-  var SC = { monday: '', filter: '전체', hob: {}, gen: 0, inflight: {}, timer: 0 };
+  var SC = { monday: '', filter: '전체', hob: {}, hobAt: {}, gen: 0, inflight: {}, timer: 0 };
   /** 시간표 · 출결의 야구교실(취미반) 줄: 스케줄에서 받아 둔 4주 것을 쓰고, 없으면 그 날만 받음 (서버 waStaffHobby) */
   var HB = {};
   function dayHob(day) {
@@ -744,15 +747,21 @@
   function schDays(monday) { var a = []; for (var k = 0; k < 28; k++) a.push(addDays(monday, k)); return a; }
   /** 그 4주가 다 받아져 있는지 (시간표와 같은 저장소 DC, 5분 지나면 다시 받음) + 야구교실 줄 */
   function schReady(monday) {
-    return !!SC.hob[monday] && schDays(monday).every(function (d) { return DC.days[d] && Date.now() - DC.days[d].at <= 300000; });
+    return !!SC.hob[monday] && schDays(monday).every(fresh);
+  }
+  /** 그 4주가 (오래됐더라도) 다 있어서 바로 그릴 수 있는지 */
+  function schHave(monday) { return !!SC.hob[monday] && schDays(monday).every(function (d) { return !!DC.days[d]; }); }
+  /** 4주 내용 비교용 (바뀐 게 있을 때만 다시 그리기) */
+  function schSig(monday) {
+    return JSON.stringify(schDays(monday).map(function (d) { var x = DC.days[d] && DC.days[d].d; return x ? [x.hours, x.holiday || ''] : 0; })) + JSON.stringify(SC.hob[monday] || {});
   }
   /** 4주(28일) 시간표 + 야구교실 줄을 받음. 같은 4주를 이미 받는 중이면 그것을 기다림 */
-  function schFetch(monday) {
+  function schFetch(monday, all) {
     if (SC.inflight[monday]) return SC.inflight[monday];
-    var need = schDays(monday).filter(function (d) { return !DC.days[d] || Date.now() - DC.days[d].at > 300000; });
-    var waits = [], g = DC.gen;
+    var need = all ? schDays(monday) : schDays(monday).filter(function (d) { return !fresh(d); });   // all = 1분마다 확인 (서버가 안 바뀌었으면 저장해 둔 것을 줘서 빠름)
+    var waits = [], g = DC.gen, hobOld = !SC.hob[monday] || Date.now() - (SC.hobAt[monday] || 0) > 300000;   // 야구교실 줄은 5분마다
     if (need.length) waits.push(api('waStaffDays', [token(), need]).then(function (r) { keep(r, g); }));
-    if (!SC.hob[monday]) waits.push(api('waStaffHobby', [token(), monday, addDays(monday, 27)]).then(function (h) { SC.hob[monday] = h || {}; }).catch(function () { SC.hob[monday] = {}; }));
+    if (hobOld) waits.push(api('waStaffHobby', [token(), monday, addDays(monday, 27)]).then(function (h) { SC.hob[monday] = h || {}; SC.hobAt[monday] = Date.now(); }).catch(function () { if (!SC.hob[monday]) SC.hob[monday] = {}; }));
     var p = Promise.all(waits).then(function () { delete SC.inflight[monday]; }, function (e) { delete SC.inflight[monday]; throw e; });
     SC.inflight[monday] = p;
     return p;
@@ -762,11 +771,21 @@
     if (!S.today) return;
     var mon = mondayOf(S.today);
     if (schReady(mon)) { allPrefetch(); return; }
+    var other = SC.monday && SC.monday !== mon ? SC.monday : '';   // 다른 주를 보고 있었으면 그 주도
+    var before = schSig(mon);
     schFetch(mon).then(function () {
-      if (S.view === 'sch' && SC.monday === mon) drawSch();
+      if (S.view === 'sch' && SC.monday === mon && schSig(mon) !== before) drawSch();
+      if (other) schRefresh(other, false);
       prefetch(S.day || S.today);   // 시간표 남은 날 (앞 3일 ~ 뒤 10일)
       allPrefetch();                // 그다음 회원·결제권·지출
     }).catch(function () { allPrefetch(); });
+  }
+  /** 4주를 뒤에서 다시 받아, 그 주를 보고 있고 바뀐 게 있을 때만 다시 그림 */
+  function schRefresh(monday, all) {
+    var before = schSig(monday);
+    return schFetch(monday, all).then(function () {
+      if (S.view === 'sch' && SC.monday === monday && schSig(monday) !== before) drawSch();
+    }).catch(function () {});
   }
   function schSoon() { clearTimeout(SC.timer); SC.timer = setTimeout(schPrefetch, 3000); }
   function loadSch(monday, retried) {
@@ -774,6 +793,7 @@
     var gen = ++SC.gen;
     $('schLabel').textContent = dateLabel(monday) + ' ~ ' + dateLabel(addDays(monday, 27));
     if (schReady(monday)) { drawSch(); return; }
+    if (schHave(monday)) { drawSch(); schRefresh(monday, false); return; }   // 받아 둔 그림을 바로 보여 주고, 뒤에서 확인해 바뀐 것만 다시 그림
     $('schGrid').innerHTML = '<div class="muted">4주 시간표를 불러오는 중… (처음 한 번은 몇 초 걸려요)</div>';
     schFetch(monday).then(function () {
       if (gen !== SC.gen || S.view !== 'sch') return;
@@ -823,6 +843,31 @@
     $('schGrid').innerHTML = html;
   }
   function schDay(day) { view('day'); loadDay(day); }
+
+  // ---------------- 1분마다 뒤에서 새로 받기 (2026-12-13 대표 요청) ----------------
+  //  다른 코치·회원(휴대폰)이 바꾼 것도 1분 안에 보이게. 다른 창을 보고 있으면 쉬고, 돌아오면 바로 한 번.
+  //  스케줄: 이번 주부터 4주 + 지금 보고 있는 4주. 시간표: 지금 보는 날 (입력·확인 중이면 건너뜀)
+  var BG = { at: 0 };
+  function editing() {
+    var a = document.activeElement, t = a && a.tagName;
+    return !!(S.form || S.ask || t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || ASKS.length > 0);   // 입력 중·확인 창이 떠 있으면 건드리지 않음
+  }
+  function bgTick() {
+    if (!S.user || !S.today || document.hidden || S.saving > 0) return;
+    if (Date.now() - BG.at < 50000) return;
+    BG.at = Date.now();
+    var mon = mondayOf(S.today);
+    schRefresh(mon, true).then(function () { if (SC.monday && SC.monday !== mon) schRefresh(SC.monday, true); });
+    if (S.view === 'day' && S.day && !editing()) {
+      var day = S.day, c = DC.days[day], before = c ? JSON.stringify([c.d.hours, c.d.holiday || '']) : '', gen = DC.gen;
+      api('waStaffDay', [token(), day]).then(function (d) {
+        keep({ ver: d.ver, list: [d] }, gen);
+        if (S.view === 'day' && S.day === d.day && !editing() && JSON.stringify([d.hours, d.holiday || '']) !== before) show(d);
+      }).catch(function () {});
+    }
+  }
+  setInterval(bgTick, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) bgTick(); });
 
   // ---------------- 통합 현황 (관리자만. 서버 waStaffSummary 도 관리자만) ----------------
   //  시트 '통합 현황' 탭을 그대로 그림. 달을 바꾸면 서버가 시트 A3 기준년월을 바꾸고 정산을 다시 그린 뒤 돌려줌
@@ -992,7 +1037,7 @@
       A ? ['h-exp', '지출', '<ol><li>왼쪽에서 구분(클리닉지출/마스터지출)·날짜·항목·금액·내용을 넣고 「지출 등록」 (금액 칸에서 <kbd>Enter</kbd>도 됨). 구분·날짜는 남아 있어 이어서 넣기 편해요.</li>' +
         '<li>오른쪽 목록의 줄을 누르면 「지출 고치기」로 바뀌어 구분·항목·금액·내용을 고칠 수 있어요. 날짜 변경·삭제는 시트 지출 탭에서.</li><li>◀ ▶ 로 달 이동. 위쪽에 클리닉·마스터·합계.</li></ol>', true] : null,
       ['h-faq', '자주 묻는 것', '<ul><li><b>저장은 어떻게 되나요?</b> 누르면 화면이 먼저 바뀌고 뒤에서 저장돼요. 위쪽 노란 「저장 중 n건」이 사라지면 끝. 실패하면 빨간 알림이 뜨고 화면이 원래대로 돌아가요.</li>' +
-        '<li><b>시트 탭은 언제 바뀌나요?</b> 저장 몇 초 뒤 오늘 출석부·스케줄이 다시 그려져요.</li><li><b>다른 사람이 고친 게 안 보여요.</b> 「새로 받기」(<kbd>R</kbd>) 또는 F5.</li>' +
+        '<li><b>시트 탭은 언제 바뀌나요?</b> 저장 몇 초 뒤 오늘 출석부·스케줄이 다시 그려져요.</li><li><b>다른 사람이 고친 것은?</b> 화면을 열어 두면 1분마다 뒤에서 새로 받아 <b>저절로 바뀌어요</b> (시간표·스케줄). 바로 보고 싶으면 「새로 받기」(<kbd>R</kbd>) 또는 F5.</li>' +
         '<li><b>디스코드 알림</b>은 회원이 휴대폰 웹앱에서 한 예약·변경·취소만 그 코치 채널로 가요. PC 화면·직원 화면·시트에서 한 일은 알림이 없어요.</li>' +
         '<li><b>새 회원</b>은 「＋ 회원 등록」으로 먼저 등록해야 예약·결제·당일레슨을 할 수 있어요.</li></ul>']
     ].filter(Boolean);
