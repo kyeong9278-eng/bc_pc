@@ -156,8 +156,8 @@
   #smGrid td.ym { background: #fff2cc; }
   #smGrid td.rn { text-align: right; }
   #smGrid td.cn { text-align: center; }
-  #smGrid td.go { cursor: pointer; }
-  #smGrid td.go:hover { box-shadow: inset 0 0 0 2px #7f95c2; }
+  button.stlBtn { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 700; padding: 6px 16px; box-shadow: 0 2px 6px rgba(11,29,58,.25); }
+  button.stlBtn:hover { background: #1a3563; }
   /* 코치 정산 상세 창 (통합 현황에서 코치 정산 칸을 누르면) */
   #stl { position: fixed; inset: 0; background: rgba(11,29,58,.35); display: flex; align-items: flex-start; justify-content: center; z-index: 25; padding: 4vh 0; }
   #stl .box { background: #fff; border-radius: 14px; padding: 18px 22px 22px; width: min(1180px, 94vw); max-height: 92vh; overflow: auto; box-shadow: 0 8px 32px rgba(0,0,0,.2); }
@@ -280,11 +280,12 @@
       <select id="smPick" onchange="loadSm(this.value)"></select>
       <button onclick="moveSm(1)" title="다음 달">▶</button>
       <button onclick="loadSm(S.today.slice(0, 7))">이번 달</button>
+      <button class="stlBtn" onclick="stlOpen({})">📋 정산 내역</button>
       <span class="sp"></span>
       <span id="smState" class="muted" style="font-size:12px"></span>
       <button onclick="loadSm('')">새로 받기</button>
     </div>
-    <div class="muted" style="padding:8px 20px 0;font-size:12px">시트 「통합 현황」 탭을 그대로 보여 줍니다. <b>달 줄을 누르면 그 달</b>, 연별 현황 줄 = 그 해, 사업자별 지출 = 지출 탭, <b>코치 정산 칸 = 정산 상세</b>(정산 내역·송금·기준, 송금 적기). 달을 바꾸면 <b>시트 A3 기준년월도 그 달로 바뀌고</b> 코치 정산도 다시 계산돼요 (몇 초 걸림). 노란 줄 = 고른 달.</div>
+    <div class="muted" style="padding:8px 20px 0;font-size:12px">시트 「통합 현황」 탭을 그대로 보여 줍니다 (보기만). <b>「정산 내역」 버튼</b> = 고른 달의 코치 정산 상세 (정산 내역·송금·기준, 송금 적기). 달을 바꾸면 <b>시트 A3 기준년월도 그 달로 바뀌고</b> 코치 정산도 다시 계산돼요 (몇 초 걸림). 노란 줄 = 고른 달.</div>
     <div id="smWrap"><div id="smGrid"><div class="muted">불러오는 중…</div></div></div>
   </div>
   <div id="expView" class="hidden">
@@ -908,10 +909,9 @@
     api('waStaffSummary', [token(), change ? ym : '']).then(function (x) {
       if (gen !== SMV.gen) return;
       SMV.data = x; $('smState').textContent = ''; if (S.view === 'sm') drawSm(x);
-      var af = SMV.after; SMV.after = null; if (af) af(x);
     }).catch(function (e) {
       if (gen !== SMV.gen) return;
-      $('smState').textContent = ''; SMV.after = null;
+      $('smState').textContent = '';
       if (SMV.data) { drawSm(SMV.data); toast(e.message); } else $('smGrid').innerHTML = '<div class="msg">' + esc(e.message) + '</div>';
     });
   }
@@ -938,104 +938,25 @@
         for (var r2 = r + 1; r2 < V.length && V[r2][c] !== ''; r2++) if (V[r2][c] === yr) for (var k = 0; k < 4; k++) hi[r2 + ',' + (c + k)] = 1;
       });
     });
-    var act = smActs(V);   // 누를 수 있는 칸: { '줄,칸': [하는 일, 설명] }
     // 시트처럼: 왼쪽 정렬 글자는 오른쪽 빈칸(글자·배경 없음)으로 넘쳐 보이게 → 그 빈칸들을 합쳐 한 칸(colspan)으로
-    var free = function (r, c, c0) { var a = act[r + ',' + c], a0 = act[r + ',' + c0]; return V[r][c] === '' && !x.bg[r][c] && !hi[r + ',' + c] && (!a || (a0 && a[0] === a0[0])); };
+    var free = function (r, c) { return V[r][c] === '' && !x.bg[r][c] && !hi[r + ',' + c]; };
     var h = '<table>';
     V.forEach(function (row, r) {
       h += '<tr>';
       for (var c = 0; c < row.length; c++) {
         var t = row[c], bg = x.bg[r][c], cls = [], span = 1;
-        if (t !== '' && t.indexOf('\n') < 0 && !x.al[r][c]) while (c + span < row.length && free(r, c + span, c)) span++;
+        if (t !== '' && t.indexOf('\n') < 0 && !x.al[r][c]) while (c + span < row.length && free(r, c + span)) span++;
         if (t.indexOf('\n') >= 0) cls.push('ml');
         if (hi[r + ',' + c] && (!bg || bg === '#f3f3f3')) cls.push('ym');
         if (x.al[r][c] === 'r') cls.push('rn'); else if (x.al[r][c] === 'c') cls.push('cn');
         if (t === '' && !bg) cls.push('e');
-        var ac = act[r + ',' + c];
-        if (ac) cls.push('go');
         var st = (bg && cls.indexOf('ym') < 0 ? 'background:' + bg + ';' : '') + (x.b[r][c] ? 'font-weight:700;' : '') + (x.fc[r][c] ? 'color:' + x.fc[r][c] + ';' : '');
-        h += '<td' + (ac ? ' onclick="' + ac[0] + '" title="' + esc(ac[1]) + '"' : '') + (span > 1 ? ' colspan="' + span + '"' : '') + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + (st ? ' style="' + st + '"' : '') + '>' + esc(t) + '</td>';
+        h += '<td' + (span > 1 ? ' colspan="' + span + '"' : '') + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + (st ? ' style="' + st + '"' : '') + '>' + esc(t) + '</td>';
         c += span - 1;
       }
       h += '</tr>';
     });
     $('smGrid').innerHTML = h + '</table>';
-  }
-
-  /**
-   * 통합 현황에서 누를 수 있는 칸 찾기 (시트 글자로 구역을 알아냄)
-   *  - 'yyyy-mm' 달 줄 → 그 달 (월별 정산 합계 줄은 그 달 정산 상세까지)
-   *  - 연별 현황 해 줄 → 그 해 · 사업자별 지출 → 지출 탭 · 코치 정산 표 → 정산 상세
-   */
-  function smActs(V) {
-    var act = {}, q = function (v) { return "'" + String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; };
-    var set = function (r, c, fn, tip) { if (!act[r + ',' + c]) act[r + ',' + c] = [fn, tip]; };
-    var stRow = -1, smRow = -1;
-    V.forEach(function (row, r) { row.forEach(function (t, c) {
-      if (c === 0 && t.indexOf('[코치 정산]') === 0) stRow = r;
-      if (c === 0 && t.indexOf('[월별 정산 합계]') === 0) smRow = r;
-    }); });
-    // 코치 정산 표
-    if (stRow >= 0) {
-      var hd = V[stRow + 1] || [], cs = [];
-      for (var j = 1; j < hd.length && /에게$/.test(hd[j]); j++) cs.push(hd[j].replace(/에게$/, ''));
-      var end = smRow >= 0 ? smRow : Math.min(V.length, stRow + cs.length + 8);
-      for (var r = stRow; r < end; r++) {
-        var from = r >= stRow + 2 && r < stRow + 2 + cs.length ? V[r][0] : '';
-        for (var c = 0; c <= Math.max(cs.length, 0); c++) {
-          if (r !== stRow && r !== stRow + 1 && !from && V[r][c] === '') continue;
-          if (from && c > 0) {
-            var to = cs[c - 1];
-            if (to === from) set(r, c, 'stlOpen({c:' + q(from) + '})', from + ' 정산 모두 보기');
-            else set(r, c, 'stlOpen({a:' + q(from) + ',b:' + q(to) + '})', from + ' → ' + to + ' 정산 내역 보기');
-          } else if (from) set(r, c, 'stlOpen({c:' + q(from) + '})', from + ' 정산 모두 보기');
-          else if (r === stRow + 1 && c > 0 && cs[c - 1]) set(r, c, 'stlOpen({c:' + q(cs[c - 1]) + '})', cs[c - 1] + ' 정산 모두 보기');
-          else set(r, c, 'stlOpen({})', '이 달 정산 상세 (내역·송금·기준)');
-        }
-      }
-    }
-    // 월별 정산 합계 (머리 + 12달)
-    if (smRow >= 0) {
-      var mh = V[smRow + 1] || [];
-      set(smRow, 0, 'stlOpen({})', '이 달 정산 상세 (내역·송금·기준)');
-      for (var c2 = 1; c2 < mh.length && mh[c2] !== ''; c2++) set(smRow + 1, c2, 'stlOpen({c:' + q(mh[c2]) + '})', mh[c2] + ' 정산 모두 보기');
-      for (var r2 = smRow + 2; r2 < Math.min(V.length, smRow + 14); r2++) {
-        var ym2 = V[r2][0]; if (!/^\d{4}-\d{2}$/.test(ym2)) continue;
-        for (var c3 = 0; c3 < V[r2].length && (c3 === 0 || mh[c3]); c3++)
-          set(r2, c3, 'smStl(' + q(ym2) + ',' + q(c3 ? mh[c3] : '') + ')', ym2 + (c3 ? ' ' + mh[c3] : '') + ' 정산 상세 (그 달로 바꾸고 열기)');
-      }
-    }
-    V.forEach(function (row, r) { row.forEach(function (t, c) {
-      // 달 줄: 그 칸부터 빈칸 전까지 → 그 달
-      if (r > 2 && /^\d{4}-\d{2}$/.test(t)) for (var k = c; k < row.length && row[k] !== ''; k++) set(r, k, 'loadSm(' + q(t) + ')', t + '로 바꾸기');
-      // 연별 현황: '연도' 머리 아래 해 줄 (4칸)
-      if (t === '연도') for (var r3 = r + 1; r3 < V.length && /^\d{4}$/.test(V[r3][c]); r3++) for (var k2 = 0; k2 < 4; k2++) set(r3, c + k2, 'smYear(' + q(V[r3][c]) + ')', V[r3][c] + '년으로 바꾸기');
-      // 사업자별 지출: 제목부터 빈 줄 두 개가 나올 때까지 4칸 → 지출 탭
-      if (t.indexOf('[사업자별 지출]') === 0) {
-        for (var r4 = r, blank = 0; r4 < V.length && blank < 2; r4++) {
-          var any = false;
-          for (var k3 = 0; k3 < 4; k3++) if ((V[r4][c + k3] || '') !== '') any = true;
-          if (r4 > r && (V[r4][c] || '').indexOf('[') === 0) break;
-          blank = any ? 0 : blank + 1;
-          if (any) for (var k4 = 0; k4 < 4; k4++) set(r4, c + k4, 'smExp()', '지출 탭에서 이 달 지출 보기');
-        }
-      }
-    }); });
-    return act;
-  }
-  function smYear(y) {
-    var cur = (SMV.data && SMV.data.ym) || S.today.slice(0, 7), ms = (SMV.data && SMV.data.months) || [], ym = y + cur.slice(4);
-    if (ms.length && ms.indexOf(ym) < 0) ym = ms.filter(function (m) { return m.slice(0, 4) === y; }).sort().pop() || '';
-    if (!ym) { toast(y + '년은 고를 수 있는 달이 없어요.'); return; }
-    loadSm(ym);
-  }
-  function smExp() { EX.ym = (SMV.data && SMV.data.ym) || S.today.slice(0, 7); view('exp'); }
-  /** 월별 정산 합계 줄: 그 달이면 바로 정산 상세, 다른 달이면 그 달로 바꾼 뒤 열기 */
-  function smStl(ym, coach) {
-    var f = coach ? { c: coach } : {};
-    if (SMV.data && SMV.data.ym === ym) { stlOpen(f); return; }
-    SMV.after = function (x) { if (x.ym === ym && S.view === 'sm') stlOpen(f); };
-    loadSm(ym);
   }
 
   // ---------------- 코치 정산 상세 (정산 내역 · 정산 송금 · 정산 기준) ----------------
@@ -1303,8 +1224,7 @@
         (A ? '<h3>결제 등록 <span class="who adm">관리자만</span></h3><ol><li>회원 화면의 「＋ 결제 등록」.</li><li>결제권을 고르면 금액·횟수·「쓸 수 있는 예약」이 상품 탭 값으로 채워져요 (바꿀 수 있음). 없으면 「직접 입력」.</li>' +
           '<li>결제일·결제수단·받은 사람·메모를 확인하고 「결제 등록」. 결제 전에 잡힌 예약·당일레슨이 있으면 자동으로 연결돼요.</li><li>결제를 고치거나 지우는 일은 시트 결제 탭에서 해 주세요 (지운 뒤에는 [🛠️ 관리 > 잔여 회수 전체 다시 계산]).</li></ol>' : '')],
       A ? ['h-sm', '통합 현황', '<ol><li>시트 「통합 현황」 탭을 그대로 보여 줘요 (당월·누적 집계, 월별표, 연별 현황, 코치별 받은 금액, 사업자별 지출, 코치 정산, 오른쪽 아래 메모). 숫자는 시트에서만 고쳐요.</li>' +
-        '<li><b>눌러서 이동</b>: 달 줄(누적 집계·코치별 받은 금액) = 그 달로, 연별 현황 줄 = 그 해로, 사업자별 지출 = 지출 탭 그 달.</li>' +
-        '<li><b>코치 정산 칸을 누르면 정산 상세 창</b>: 「차코치 → 최충연」 칸 = 두 코치 사이만 (줄 돈·차액·보냄·남음), 코치 이름 = 그 코치 관련, 제목 = 전체. 창 안 [정산 내역](레슨 한 줄씩, 누가 누구에게 얼마) [정산 송금](보낸 기록 + <b>송금 적기</b>) [정산 기준](결제권별 회당 금액·코치 몫). 월별 정산 합계의 달 줄 = 그 달로 바꾼 뒤 창을 열어요.</li>' +
+        '<li><b>「정산 내역」 버튼</b>(이번 달 옆 남색 버튼)을 누르면 고른 달의 코치 정산 창: 위에 누가 누구에게 보낼 돈 짝별 표 (줄을 누르면 두 코치 사이만 — 줄 돈·차액·보냄·남음, 「전체 보기」로 돌아감). 창 안 [정산 내역](레슨 한 줄씩, 누가 누구에게 얼마) [정산 송금](보낸 기록 + <b>송금 적기</b>) [정산 기준](결제권별 회당 금액·코치 몫). <kbd>Esc</kbd>로 닫기.</li>' +
         '<li>송금 적기: 보낸 날·보낸 코치·받은 코치·금액·정산 달·메모 → 「송금 적기」 → 확인. 시트 「정산 송금」 탭 맨 위에 들어가고 정산 표 「보냄 · 남음」이 바로 바뀌어요. 고치기·지우기는 시트에서.</li>' +
         '<li>◀ ▶ 또는 달 고르기로 달을 바꾸면 <b>시트 A3 기준년월도 그 달로 바뀌고</b> 코치 정산·정산 내역 탭도 다시 계산돼요 (몇 초 걸림).</li>' +
         '<li>노란 줄 = 고른 달. 결제·지출을 넣은 뒤 숫자가 그대로면 「새로 받기」.</li></ol>', true] : null,
