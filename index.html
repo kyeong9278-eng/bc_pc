@@ -57,6 +57,24 @@
   .rlg i { display: inline-block; width: 14px; height: 10px; border: 1px solid; vertical-align: middle; margin-right: 4px; }
   #ruleWrap label { display: block; margin: 10px 0 4px; font-weight: 500; font-size: 13px; }
   #ruleWrap .side input[type=date], #ruleWrap .side input[type=text] { width: 100%; }
+  .rcal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .rcal .dh { text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); padding: 4px 0; }
+  .rcal .dc { min-height: 74px; border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; cursor: pointer; background: #fff; font-size: 12px; }
+  .rcal .dc:hover { border-color: var(--navy); }
+  .rcal .dc.past { opacity: .55; }
+  .rcal .dc.sel { outline: 2px solid var(--navy); }
+  .rcal .dc.today .dn { background: var(--navy); color: #fff; border-radius: 10px; padding: 0 6px; }
+  .rcal .dc.hol { background: #fdecee; border-color: #f3b4bd; }
+  .rcal .dc.blk { background: #eceff3; }
+  .rcal .dn { font-weight: 700; font-size: 13px; }
+  .rcal .tg { display: block; margin-top: 2px; border-radius: 5px; padding: 0 4px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rcal .tg.h { color: var(--red); font-weight: 700; }
+  .rcal .tg.b { color: #4b5563; font-weight: 700; }
+  .rcal .tg.n { color: var(--navy); }
+  .rday { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .rday .rbk { font-size: 13px; padding: 2px 0; }
+  .rchk { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 4px; }
+  .rchk label { display: inline-flex !important; align-items: center; gap: 4px; margin: 0 !important; font-weight: 400 !important; }
 
   /* 위쪽 띠 */
   header { background: var(--navy); color: #fff; display: flex; align-items: center; gap: 16px; padding: 10px 20px; position: sticky; top: 0; z-index: 5; }
@@ -757,7 +775,7 @@
   // ---------------- 저장 (뒤에서. 화면은 먼저 바꾸고, 실패하면 되돌림) ----------------
   function savingBar() { $('saving').textContent = '저장 중 ' + S.saving + '건'; $('saving').classList.toggle('hidden', S.saving === 0); }
   window.addEventListener('beforeunload', function (e) { if (S.saving > 0) { e.preventDefault(); e.returnValue = '아직 저장 중입니다.'; return e.returnValue; } });
-  function staffDo(what, fn, args, undo, retry, after) {
+  function staffDo(what, fn, args, undo, retry, after, label) {
     S.saving++; savingBar();
     var view = S.day;
     api('waStaffDo', [token(), fn, args, view]).then(function (r) {
@@ -769,7 +787,7 @@
         toast(what + ' 완료' + (r.msg ? '\n' + r.msg : ''), true);
         if (r.dayData && S.day === r.dayData.day && !S.form) show(r.dayData);
         if (after) after(r);
-      } else if (r && r.confirm && retry) { askQ(what + '\n\n' + r.msg, retry, undo); }   // 정원·겹침·마감·회수: 한 번 더 묻기
+      } else if (r && r.confirm && retry) { askQ(what + '\n\n' + r.msg, retry, undo, label); }   // 정원·겹침·마감·회수: 한 번 더 묻기
       else { if (undo) undo(); toast(what + ' 저장 안 됨\n' + ((r && r.msg) || ''), false); }
     }).catch(function (e) {
       S.saving--; savingBar();
@@ -1467,7 +1485,9 @@
       ['h-rule', '마감 규칙 · 주간 정원표', '<ol><li>요일 × 시간 표에서 칸마다 <b>왼쪽 = 레슨 정원</b>(한 시간에 레슨하는 코치 수, 문코치 레슨 포함), <b>오른쪽 = 통합 정원</b>(레슨+트레이닝 수업하는 코치 수). 같은 코치가 같은 시간에 여러 명이면 1로 세요.</li>' +
         '<li>적용 시작일·종료일(비우면 계속)을 넣고 [저장] (관리자만). 기간이 겹치면 시작일이 늦은 표가 이겨요. 표가 없는 날은 설정 탭 기본값.</li>' +
         '<li>기본값(레슨 2 · 통합 3, 설정 탭)과 다른 칸은 노랗게 보여요. 0 = 그 시간 예약 안 받음(빨강). 요일 머리를 누르면 그 요일 전체를 첫 칸 값으로. 「모든 칸 한 번에」로 한꺼번에.</li>' +
-        '<li>처음 저장할 때 마감 규칙 탭의 예전 「정원 제한」 줄은 표 시작 전날로 끝내요 (지우지 않음). 시간표 왼쪽 칸에 「레슨 n/n · 통합 n/n」.</li></ol>'],
+        '<li>처음 저장할 때 마감 규칙 탭의 예전 「정원 제한」 줄은 표 시작 전날로 끝내요 (지우지 않음). 시간표 왼쪽 칸에 「레슨 n/n · 통합 n/n」.</li>' +
+        '<li><b>📅 달력 · 일괄 마감</b>: 날짜를 누르면 그날 예약 목록과 [이 날 일괄 마감]. 예약이 있으면 먼저 목록을 보여 주고, 예약 있는 코치의 그 시간만 빼고 마감한 뒤 뺀 시간을 다시 알려 줘요. [일괄 마감 풀기]는 일괄 마감으로 넣은 칸만 풀어요.</li>' +
+        '<li><b>🏖 휴무일</b> (관리자): 시작·끝 날짜, 그날도 일하는 코치, 사유 → [휴무 넣기]. 쉬는 코치에게 예약이 있으면 목록을 보여 주고 한 번 더 물어요 (예약은 지워지지 않음). 마감 규칙 탭에 「휴무」 줄로 들어가요.</li></ol>'],
       A ? ['h-sm', '통합 현황', '<ol><li>시트 「통합 현황」 탭을 그대로 보여 줘요 (당월·누적 집계, 월별표, 연별 현황, 코치별 받은 금액, 사업자별 지출, 코치 정산, 오른쪽 아래 메모). 숫자는 시트에서만 고쳐요.</li>' +
         '<li><b>「정산 내역」 버튼</b>(이번 달 옆 남색 버튼)을 누르면 고른 달의 코치 정산 창: 위에 누가 누구에게 보낼 돈 짝별 표 (줄을 누르면 두 코치 사이만 — 줄 돈·차액·보냄·남음, 「전체 보기」로 돌아감). 창 안 [정산 내역](레슨 한 줄씩, 누가 누구에게 얼마 — <b>줄을 누르면 연결된 결제권</b>: 결제일·금액·횟수·사용/잔여·결제수단·받은 사람·종류, 「회원 화면에서 보기」) [정산 송금](보낸 기록 + <b>송금 적기</b>) [정산 기준](결제권별 회당 금액·코치 몫). <kbd>Esc</kbd>로 닫기.</li>' +
         '<li>송금 적기: 보낸 날·보낸 코치·받은 코치·금액·정산 달·메모 → 「송금 적기」 → 확인. 시트 「정산 송금」 탭 맨 위에 들어가고 정산 표 「보냄 · 남음」이 바로 바뀌어요. 고치기·지우기는 시트에서.</li>' +
@@ -1516,6 +1536,7 @@
   //  레슨 정원 = 한 시간에 레슨하는 코치 수 (문코치 레슨 포함), 통합 정원 = 레슨+트레이닝 수업하는 코치 수. 같은 코치 여러 명은 1
   var RU = { d: null, edit: null, busy: false };
   function loadRule(force) {
+    if (!RU.cal.d && !RU.cal.busy) loadCal(RU.cal.ym);
     if (RU.d && !force) { drawRule(); return; }
     if (RU.busy) return;
     RU.busy = true; $('ruleState').textContent = '받는 중…';
@@ -1554,7 +1575,7 @@
       });
       h += '</tr>';
     });
-    h += '</table></div></div>';
+    h += '</table></div>' + calHtml() + '</div>';
     // 오른쪽: 기간·저장·설명
     h += '<div class="side"><div class="card"><b>' + (E.id ? '이 표 고치기' : '새 표') + '</b>';
     h += '<label>적용 시작일</label><input type="date" id="ruS" value="' + esc(E.s) + '" onchange="RU.edit.s=this.value"' + dis + '>';
@@ -1564,11 +1585,113 @@
       h += '<label>모든 칸 한 번에</label><div style="display:flex;gap:6px;align-items:center">레슨 <input id="ruAL" style="width:44px" inputmode="numeric"> 통합 <input id="ruAT" style="width:44px" inputmode="numeric"> <button onclick="ruleAll()">넣기</button></div>';
       h += '<div class="acts" style="margin-top:14px;display:flex;gap:8px"><button class="main" id="ruGo" onclick="ruleSave()">' + ruleGoTxt() + '</button>' + (E.id ? '<button onclick="ruleDel()">이 표 지우기</button>' : '') + '<button onclick="ruleOpen(RU.edit.id)">되돌리기</button></div>';
     } else h += '<div class="muted" style="margin-top:12px">고치기는 관리자만 할 수 있어요.</div>';
-    h += '</div><div class="card" style="margin-top:12px;font-size:13px;line-height:1.7"><b>정원 세는 법</b><br>· <b>레슨 정원</b> = 한 시간에 레슨하는 코치 수 (문코치 레슨 포함)<br>· <b>통합 정원</b> = 레슨이든 트레이닝이든 수업하는 코치 수<br>· 같은 코치가 같은 시간에 여러 명(그룹)이면 1로 셈<br>· 트레이닝 인원은 설정 탭 「트레이닝 정원(시간당)」 <b>' + d.def.tr + '명</b> 그대로<br>· 0 = 그 시간 예약 안 받음<br>· 기간이 겹치면 <b>시작일이 늦은 표</b>가 이겨요. 표가 없는 날은 설정 탭 기본값 (레슨 ' + d.def.l + ' · 통합 ' + d.def.t + ')<br>· 휴무·하루 마감은 다음 단계(③)에서 이 화면에 들어와요.</div>';
+    h += '</div><div class="card" style="margin-top:12px;font-size:13px;line-height:1.7"><b>정원 세는 법</b><br>· <b>레슨 정원</b> = 한 시간에 레슨하는 코치 수 (문코치 레슨 포함)<br>· <b>통합 정원</b> = 레슨이든 트레이닝이든 수업하는 코치 수<br>· 같은 코치가 같은 시간에 여러 명(그룹)이면 1로 셈<br>· 트레이닝 인원은 설정 탭 「트레이닝 정원(시간당)」 <b>' + d.def.tr + '명</b> 그대로<br>· 0 = 그 시간 예약 안 받음<br>· 기간이 겹치면 <b>시작일이 늦은 표</b>가 이겨요. 표가 없는 날은 설정 탭 기본값 (레슨 ' + d.def.l + ' · 통합 ' + d.def.t + ')</div>';
+    h += holHtml();
     if (d.old.length) h += '<div class="card" style="margin-top:12px;font-size:13px"><b>예전 정원 제한 줄 (마감 규칙 탭)</b><div class="muted" style="margin:4px 0">표를 저장할 때 표 시작 전날로 끝내요 (지우지 않음)</div>' + d.old.map(function (r) { return '<div>· ' + esc(r.label) + ' <span class="muted">' + esc(r.s) + (r.e ? '~' + esc(r.e) : '부터') + '</span></div>'; }).join('') + '</div>';
     h += '</div>';
+    var keep = {}; ['hoS', 'hoE', 'hoM', 'rcWhy', 'ruAL', 'ruAT'].forEach(function (id) { if ($(id)) keep[id] = $(id).value; });
+    var kw = Array.prototype.filter.call(document.querySelectorAll('.hoW'), function (el) { return el.checked; }).map(function (el) { return el.value; });
     $('ruleWrap').innerHTML = h;
+    Object.keys(keep).forEach(function (id) { if ($(id)) $(id).value = keep[id]; });   // 다시 그려도 적던 글자는 남김
+    Array.prototype.forEach.call(document.querySelectorAll('.hoW'), function (el) { el.checked = kw.indexOf(el.value) >= 0; });
   }
+  // ---- ③ 달력 · 일괄 마감 · 휴무일 (2026-12-17) ----
+  //  서버 waStaffRuleMonth(읽기) · waStaffDo('waStaffDayClose' / 'waStaffDayOpen' (코치·관리자) / 'waStaffHoliday' / 'waStaffHolidayDel' (관리자))
+  RU.cal = { ym: '', d: null, sel: '', busy: false };
+  function loadCal(ym) {
+    var C = RU.cal; ym = ym || C.ym || S.today.slice(0, 7); C.ym = ym;
+    if (C.busy) return; C.busy = true;
+    api('waStaffRuleMonth', [token(), ym]).then(function (d) { C.busy = false; if (d.ym === C.ym) { C.d = d; if (S.view === 'rule') drawRule(); } })
+      .catch(function (e) { C.busy = false; C.err = e.message; if (S.view === 'rule') drawRule(); });
+  }
+  function calMove(k) { var p = RU.cal.ym.split('-').map(Number), x = new Date(p[0], p[1] - 1 + k, 1); RU.cal.ym = x.getFullYear() + '-' + pad(x.getMonth() + 1); RU.cal.d = null; RU.cal.sel = ''; drawRule(); loadCal(RU.cal.ym); }
+  function calPick(d) { RU.cal.sel = RU.cal.sel === d ? '' : d; drawRule(); var el = $('rday'); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  function calHtml() {
+    var C = RU.cal, D = C.d, ym = C.ym || S.today.slice(0, 7);
+    var h = '<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="font-size:15px">📅 달력 · 일괄 마감</b><span class="sp" style="flex:1"></span><button onclick="calMove(-1)">◀</button><b>' + ym.replace('-', '년 ') + '월</b><button onclick="calMove(1)">▶</button><button onclick="RU.cal.ym=\'\';calMove(0)">이번 달</button></div>';
+    h += '<div class="muted" style="font-size:12px;margin-bottom:6px">날짜를 누르면 그날 예약과 [일괄 마감]이 나와요. 빨강 = 휴무 · 회색 = 마감 · 숫자 = 예약 수</div>';
+    if (!D) return h + '<div class="muted" style="padding:16px">' + (C.err ? esc(C.err) : '불러오는 중…') + '</div></div>';
+    var p = ym.split('-').map(Number), first = new Date(p[0], p[1] - 1, 1), lead = (first.getDay() + 6) % 7, n = new Date(p[0], p[1], 0).getDate();
+    h += '<div class="rcal">' + ['월', '화', '수', '목', '금', '토', '일'].map(function (w) { return '<div class="dh">' + w + '</div>'; }).join('');
+    for (var i = 0; i < lead; i++) h += '<div></div>';
+    for (var k = 1; k <= n; k++) {
+      var day = ym + '-' + pad(k), x = D.days[day] || { list: [] }, cls = 'dc' + (day < D.today ? ' past' : '') + (day === D.today ? ' today' : '') + (C.sel === day ? ' sel' : '') + (x.off ? ' hol' : x.blk ? ' blk' : '');
+      h += '<div class="' + cls + '" onclick="calPick(\'' + day + '\')"><span class="dn">' + k + '</span>';
+      if (x.off) h += '<span class="tg h">휴무' + (x.off.why && x.off.why !== '휴무' ? ' · ' + esc(x.off.why) : '') + '</span>' + (x.off.work.length ? '<span class="tg h" style="font-weight:400">' + esc(x.off.work.join(', ')) + ' 근무</span>' : '');
+      if (x.blk) h += '<span class="tg b">' + (x.blk.bulk ? '일괄 마감' : '마감 ' + x.blk.n + '칸') + '</span>';
+      if (x.list.length) h += '<span class="tg n">예약 ' + x.list.length + '</span>';
+      h += '</div>';
+    }
+    h += '</div>';
+    if (C.sel && D.days[C.sel]) h += dayHtml(C.sel, D.days[C.sel]);
+    return h + '</div>';
+  }
+  function dayHtml(day, x) {
+    var D = RU.cal.d, w = ['일', '월', '화', '수', '목', '금', '토'][new Date(day.replace(/-/g, '/')).getDay()];
+    var h = '<div class="rday" id="rday"><b style="font-size:15px">' + esc(day) + ' (' + w + ')</b>';
+    if (x.off) h += ' <span class="tag red">휴무' + (x.off.why ? ' · ' + esc(x.off.why) : '') + (x.off.work.length ? ' · ' + esc(x.off.work.join(', ')) + ' 근무' : '') + '</span>';
+    if (x.blk) h += ' <span class="tag">' + (x.blk.bulk ? '일괄 마감 ' + x.blk.bulk + '칸' : '') + (x.blk.n > x.blk.bulk ? (x.blk.bulk ? ' · ' : '') + '다른 마감 ' + (x.blk.n - x.blk.bulk) + '칸' : '') + '</span>';
+    h += '<div style="margin:8px 0">' + (x.list.length ? '<b>예약 ' + x.list.length + '건</b>' + x.list.map(function (b) { return '<div class="rbk">' + esc(b.t) + (b.h > 1 ? ' (' + b.h + '시간)' : '') + ' · ' + esc(b.c) + (b.k === '트레이닝' ? ' 트레이닝' : '') + ' · <b>' + esc(b.n) + '</b></div>'; }).join('') : '<span class="muted">예약 없음</span>') + '</div>';
+    if (day >= D.today) {
+      h += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">';
+      if (!(x.blk && x.blk.bulk)) h += '<input type="text" id="rcWhy" placeholder="사유 (선택)" style="width:160px"><button class="main" onclick="dayClose(\'' + day + '\')">이 날 일괄 마감</button>';
+      else h += '<button onclick="dayOpen(\'' + day + '\')">일괄 마감 풀기</button>';
+      if (D.admin) h += '<button onclick="holFill(\'' + day + '\')">이 날 휴무 넣기 →</button>';
+      h += '</div>';
+      if (x.list.length && !(x.blk && x.blk.bulk)) h += '<div class="muted" style="font-size:12px;margin-top:6px">예약이 있으면 먼저 알려 주고, 예약 있는 코치의 그 시간만 빼고 마감해요.</div>';
+    } else h += '<div class="muted" style="font-size:12px">지난 날은 바꿀 수 없어요.</div>';
+    return h + '</div>';
+  }
+  function calReload() { RU.cal.d = RU.cal.d; loadCal(RU.cal.ym); loadRule(true); }
+  function dayClose(day) {
+    var why = $('rcWhy') ? $('rcWhy').value.trim() : '';
+    var go = function (f) {
+      staffDo(day + ' 일괄 마감', 'waStaffDayClose', [day, why, !!f], null, function () { go(true); }, function (r) {
+        if (r.skipped && r.skipped.length) askQ('📢 다시 알림: ' + day + '\n\n예약이 있어서 마감하지 않은 시간 (그 코치만 열려 있어요):\n' + r.skipped.join('\n') + '\n\n이 예약은 그대로예요. 회원에게 직접 알려 주세요.', function () {}, null, '확인');
+        calReload();
+      }, '그 시간 빼고 마감');
+    };
+    go(false);
+  }
+  function dayOpen(day) {
+    askQ(day + ' 일괄 마감을 풀까요?\n\n(일괄 마감으로 넣은 칸만 풀려요. 따로 넣은 마감은 그대로)', function () {
+      staffDo(day + ' 일괄 마감 풀기', 'waStaffDayOpen', [day], null, null, function () { calReload(); });
+    }, null, '마감 풀기');
+  }
+  // 휴무일 (관리자): 마감 규칙 탭 '휴무' 줄. 일하는 코치는 그날도 예약을 받음
+  function holHtml() {
+    var D = RU.cal.d;
+    var h = '<div class="card" style="margin-top:12px"><b>🏖 휴무일</b>';
+    if (!D) return h + '<div class="muted" style="margin-top:6px">불러오는 중…</div></div>';
+    if (D.admin) {
+      h += '<label>시작 날짜</label><input type="date" id="hoS" min="' + esc(D.today) + '">';
+      h += '<label>끝 날짜 <span class="muted">(하루면 비우기)</span></label><input type="date" id="hoE" min="' + esc(D.today) + '">';
+      h += '<label>그날도 일하는 코치 <span class="muted">(아무도 안 고르면 모두 쉼)</span></label><div class="rchk">' + D.coaches.map(function (c) { return '<label><input type="checkbox" class="hoW" value="' + esc(c) + '"> ' + esc(c) + (D.trainers.indexOf(c) >= 0 ? ' (트레이닝 포함)' : '') + '</label>'; }).join('') + '</div>';
+      h += '<label>사유</label><input type="text" id="hoM" placeholder="예: 설날, 코치 연수">';
+      h += '<div style="margin-top:10px"><button class="main" onclick="holSave()">휴무 넣기</button></div>';
+      h += '<div class="muted" style="font-size:12px;margin-top:6px">쉬는 코치에게 예약이 있으면 목록을 먼저 보여 줘요. 예약은 지워지지 않아요.</div>';
+    }
+    h += '<div style="margin-top:12px;font-size:13px"><b>앞으로의 휴무</b>' + (D.hol.length ? D.hol.map(function (x) {
+      return '<div style="display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)"><span style="flex:1"><b>' + esc(x.s.slice(5)) + (x.e !== x.s ? ' ~ ' + esc(x.e.slice(5)) : '') + '</b>' + (x.days ? ' ' + esc(x.days) : '') + (x.time ? ' ' + esc(x.time) : '') + (x.target && x.target !== '전체' ? ' (' + esc(x.target) + ')' : '') + ' ' + esc(x.memo || '휴무') + (x.work.length ? '<br><span class="muted">' + esc(x.work.join(', ')) + ' 근무</span>' : '') + '</span>' +
+        (D.admin ? '<button onclick="holDel(\'' + esc(x.id) + '\',\'' + esc(x.s) + '\')">지우기</button>' : '') + '</div>';
+    }).join('') : '<div class="muted">없음</div>') + '</div></div>';
+    return h;
+  }
+  function holFill(day) { if ($('hoS')) { $('hoS').value = day; $('hoE').value = ''; $('hoS').scrollIntoView({ block: 'center', behavior: 'smooth' }); $('hoM').focus(); } }
+  function holSave() {
+    var a = $('hoS').value, b = $('hoE').value, m = $('hoM').value.trim();
+    var work = Array.prototype.filter.call(document.querySelectorAll('.hoW'), function (el) { return el.checked; }).map(function (el) { return el.value; });
+    if (!a) { toast('시작 날짜를 골라 주세요', false); return; }
+    if (b && b < a) { toast('끝 날짜가 시작보다 앞이에요', false); return; }
+    var go = function (f) { staffDo('휴무 넣기', 'waStaffHoliday', [a, b, work, m, !!f], null, function () { go(true); }, function () { calReload(); }, '그래도 휴무 넣기'); };
+    go(false);
+  }
+  function holDel(id, s) {
+    askQ(s + ' 휴무를 지울까요?\n\n지우면 그날도 다시 예약을 받아요.', function () {
+      staffDo('휴무 지우기', 'waStaffHolidayDel', [id], null, null, function () { calReload(); });
+    }, null, '지우기');
+  }
+
   function ruleNum(v) { v = String(v).trim(); if (v === '') return ''; var n = Number(v); return n >= 0 && n <= 20 && Math.round(n) === n ? n : NaN; }
   /** 칸 색: 기본값(레슨 2 · 통합 3, 설정 탭) 그대로면 보통 색, 다르면 강조(노랑), 0이면 빨강 */
   function ruleCls(i, v) { var def = i ? RU.d.def.t : RU.d.def.l; return (i ? 't' : 'l') + (v === 0 ? ' zero' : v !== def ? ' nd' : ''); }
