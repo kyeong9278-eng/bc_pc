@@ -51,7 +51,7 @@
   table.cap7 input { width: 38px; padding: 4px 2px; text-align: center; font-size: 14px; }
   table.cap7 input.l { border-color: #9db3d6; }
   table.cap7 input.t { border-color: #d9b38c; background: #fffaf3; }
-  table.cap7 td.chg { background: #fff8d6; }
+  table.cap7 input.nd { background: #ffe08a; border-color: #d99a00; color: #5a3d00; font-weight: 700; }
   table.cap7 input.zero { background: #fdecee; color: var(--red); font-weight: 700; }
   .rlg { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: 8px 0; flex-wrap: wrap; }
   .rlg i { display: inline-block; width: 14px; height: 10px; border: 1px solid; vertical-align: middle; margin-right: 4px; }
@@ -314,7 +314,7 @@
 <div id="app" class="hidden">
   <header>
     <span class="brand">BASEBALL CLINIC</span>
-    <nav><button id="navDay" class="on" onclick="view('day')">시간표 · 출결</button><button id="navSch" onclick="view('sch')">스케줄</button><button id="navMem" onclick="view('mem')">회원조회 · 결제</button><button id="navRule" onclick="view('rule')">마감 규칙</button><button id="navSm" class="hidden" onclick="view('sm')">통합 현황</button><button id="navExp" class="hidden" onclick="view('exp')">지출</button><button id="navHelp" onclick="view('help')">PC 설명서</button><button id="navApp" onclick="view('apphelp')">웹앱 설명서</button></nav>
+    <nav><button id="navDay" class="on" onclick="view('day')">시간표 · 출결</button><button id="navSch" onclick="view('sch')">스케줄</button><button id="navMem" onclick="view('mem')">회원조회 · 결제</button><button id="navSm" class="hidden" onclick="view('sm')">통합 현황</button><button id="navExp" class="hidden" onclick="view('exp')">지출</button><button id="navRule" onclick="view('rule')">마감 규칙</button><button id="navHelp" onclick="view('help')">PC 설명서</button><button id="navApp" onclick="view('apphelp')">웹앱 설명서</button></nav>
     <span id="saving" class="hidden"></span>
     <span id="loadState" style="font-size:12px;opacity:.75;margin-left:8px"></span>
     <span class="who" id="who"></span>
@@ -1466,7 +1466,7 @@
           '<li>결제일·결제수단·받은 사람·메모를 확인하고 「결제 등록」. 결제 전에 잡힌 예약·당일레슨이 있으면 자동으로 연결돼요.</li><li>결제를 고치거나 지우는 일은 시트 결제 탭에서 해 주세요 (지운 뒤에는 [🛠️ 관리 > 잔여 회수 전체 다시 계산]).</li></ol>' : '')],
       ['h-rule', '마감 규칙 · 주간 정원표', '<ol><li>요일 × 시간 표에서 칸마다 <b>왼쪽 = 레슨 정원</b>(한 시간에 레슨하는 코치 수, 문코치 레슨 포함), <b>오른쪽 = 통합 정원</b>(레슨+트레이닝 수업하는 코치 수). 같은 코치가 같은 시간에 여러 명이면 1로 세요.</li>' +
         '<li>적용 시작일·종료일(비우면 계속)을 넣고 [저장] (관리자만). 기간이 겹치면 시작일이 늦은 표가 이겨요. 표가 없는 날은 설정 탭 기본값.</li>' +
-        '<li>0 = 그 시간 예약 안 받음. 요일 머리를 누르면 그 요일 전체를 첫 칸 값으로. 「모든 칸 한 번에」로 한꺼번에.</li>' +
+        '<li>기본값(레슨 2 · 통합 3, 설정 탭)과 다른 칸은 노랗게 보여요. 0 = 그 시간 예약 안 받음(빨강). 요일 머리를 누르면 그 요일 전체를 첫 칸 값으로. 「모든 칸 한 번에」로 한꺼번에.</li>' +
         '<li>처음 저장할 때 마감 규칙 탭의 예전 「정원 제한」 줄은 표 시작 전날로 끝내요 (지우지 않음). 시간표 왼쪽 칸에 「레슨 n/n · 통합 n/n」.</li></ol>'],
       A ? ['h-sm', '통합 현황', '<ol><li>시트 「통합 현황」 탭을 그대로 보여 줘요 (당월·누적 집계, 월별표, 연별 현황, 코치별 받은 금액, 사업자별 지출, 코치 정산, 오른쪽 아래 메모). 숫자는 시트에서만 고쳐요.</li>' +
         '<li><b>「정산 내역」 버튼</b>(이번 달 옆 남색 버튼)을 누르면 고른 달의 코치 정산 창: 위에 누가 누구에게 보낼 돈 짝별 표 (줄을 누르면 두 코치 사이만 — 줄 돈·차액·보냄·남음, 「전체 보기」로 돌아감). 창 안 [정산 내역](레슨 한 줄씩, 누가 누구에게 얼마 — <b>줄을 누르면 연결된 결제권</b>: 결제일·금액·횟수·사용/잔여·결제수단·받은 사람·종류, 「회원 화면에서 보기」) [정산 송금](보낸 기록 + <b>송금 적기</b>) [정산 기준](결제권별 회당 금액·코치 몫). <kbd>Esc</kbd>로 닫기.</li>' +
@@ -1544,13 +1544,13 @@
       return '<button class="' + (E.id === t.id ? 'on' : '') + '" onclick="ruleOpen(\'' + esc(t.id) + '\')">' + esc(t.s) + (t.e ? ' ~ ' + esc(t.e) : ' 부터') + '<span class="st">' + ruleState(t) + '</span></button>';
     }).join('') + (A ? '<button class="' + (!E.id ? 'on' : '') + '" onclick="ruleOpen(\'\')">＋ 새 표</button>' : '') + '</div>';
     if (!d.tables.length) h += '<div class="msg" style="background:#eef4ff;color:var(--navy)">아직 주간 정원표가 없어요. 아래는 <b>지금 실제로 쓰는 정원</b>(설정 탭 기본값 + 마감 규칙 탭 정원 제한)이에요. 적용 시작일을 넣고 저장하면 첫 표가 돼요.</div>';
-    h += '<div class="rlg"><span><i style="border-color:#9db3d6"></i>왼쪽 = 레슨 정원</span><span><i style="border-color:#d9b38c;background:#fffaf3"></i>오른쪽 = 통합 정원</span><span><i style="background:#fff8d6;border-color:#e6d48a"></i>고친 칸</span><span>요일 머리를 누르면 그 요일 전체를 첫 칸 값으로</span></div>';
+    h += '<div class="rlg"><span><i style="border-color:#9db3d6"></i>왼쪽 = 레슨 정원 (기본 ' + d.def.l + ')</span><span><i style="border-color:#d9b38c;background:#fffaf3"></i>오른쪽 = 통합 정원 (기본 ' + d.def.t + ')</span><span><i style="background:#ffe08a;border-color:#d99a00"></i>기본값과 다른 칸</span><span>요일 머리를 누르면 그 요일 전체를 첫 칸 값으로</span></div>';
     h += '<table class="cap7"><tr><th>시간</th>' + d.days.map(function (w) { return '<th class="dh"' + (A ? ' onclick="ruleCol(\'' + w + '\')"' : '') + '>' + w + '</th>'; }).join('') + '</tr>';
     d.hours.forEach(function (hh) {
       h += '<tr><td class="tm">' + pad(hh) + ':00</td>';
       d.days.forEach(function (w) {
-        var k = w + '|' + hh, c = E.cells[k], b = E.base[k], chg = c[0] !== b[0] || c[1] !== b[1];
-        h += '<td class="' + (chg ? 'chg' : '') + '"><input class="l' + (c[0] === 0 ? ' zero' : '') + '" data-k="' + k + '" data-i="0" value="' + c[0] + '" inputmode="numeric" oninput="ruleIn(this)"' + dis + '> <input class="t' + (c[1] === 0 ? ' zero' : '') + '" data-k="' + k + '" data-i="1" value="' + c[1] + '" inputmode="numeric" oninput="ruleIn(this)"' + dis + '></td>';
+        var k = w + '|' + hh, c = E.cells[k];
+        h += '<td><input class="' + ruleCls(0, c[0]) + '" data-k="' + k + '" data-i="0" value="' + c[0] + '" inputmode="numeric" oninput="ruleIn(this)"' + dis + '> <input class="' + ruleCls(1, c[1]) + '" data-k="' + k + '" data-i="1" value="' + c[1] + '" inputmode="numeric" oninput="ruleIn(this)"' + dis + '></td>';
       });
       h += '</tr>';
     });
@@ -1562,7 +1562,7 @@
     h += '<label>메모</label><input type="text" id="ruM" value="' + esc(E.memo) + '" placeholder="예: 겨울방학" oninput="RU.edit.memo=this.value"' + dis + '>';
     if (A) {
       h += '<label>모든 칸 한 번에</label><div style="display:flex;gap:6px;align-items:center">레슨 <input id="ruAL" style="width:44px" inputmode="numeric"> 통합 <input id="ruAT" style="width:44px" inputmode="numeric"> <button onclick="ruleAll()">넣기</button></div>';
-      h += '<div class="acts" style="margin-top:14px;display:flex;gap:8px"><button class="main" onclick="ruleSave()">저장</button>' + (E.id ? '<button onclick="ruleDel()">이 표 지우기</button>' : '') + '<button onclick="ruleOpen(RU.edit.id)">되돌리기</button></div>';
+      h += '<div class="acts" style="margin-top:14px;display:flex;gap:8px"><button class="main" id="ruGo" onclick="ruleSave()">' + ruleGoTxt() + '</button>' + (E.id ? '<button onclick="ruleDel()">이 표 지우기</button>' : '') + '<button onclick="ruleOpen(RU.edit.id)">되돌리기</button></div>';
     } else h += '<div class="muted" style="margin-top:12px">고치기는 관리자만 할 수 있어요.</div>';
     h += '</div><div class="card" style="margin-top:12px;font-size:13px;line-height:1.7"><b>정원 세는 법</b><br>· <b>레슨 정원</b> = 한 시간에 레슨하는 코치 수 (문코치 레슨 포함)<br>· <b>통합 정원</b> = 레슨이든 트레이닝이든 수업하는 코치 수<br>· 같은 코치가 같은 시간에 여러 명(그룹)이면 1로 셈<br>· 트레이닝 인원은 설정 탭 「트레이닝 정원(시간당)」 <b>' + d.def.tr + '명</b> 그대로<br>· 0 = 그 시간 예약 안 받음<br>· 기간이 겹치면 <b>시작일이 늦은 표</b>가 이겨요. 표가 없는 날은 설정 탭 기본값 (레슨 ' + d.def.l + ' · 통합 ' + d.def.t + ')<br>· 휴무·하루 마감은 다음 단계(③)에서 이 화면에 들어와요.</div>';
     if (d.old.length) h += '<div class="card" style="margin-top:12px;font-size:13px"><b>예전 정원 제한 줄 (마감 규칙 탭)</b><div class="muted" style="margin:4px 0">표를 저장할 때 표 시작 전날로 끝내요 (지우지 않음)</div>' + d.old.map(function (r) { return '<div>· ' + esc(r.label) + ' <span class="muted">' + esc(r.s) + (r.e ? '~' + esc(r.e) : '부터') + '</span></div>'; }).join('') + '</div>';
@@ -1570,12 +1570,17 @@
     $('ruleWrap').innerHTML = h;
   }
   function ruleNum(v) { v = String(v).trim(); if (v === '') return ''; var n = Number(v); return n >= 0 && n <= 20 && Math.round(n) === n ? n : NaN; }
+  /** 칸 색: 기본값(레슨 2 · 통합 3, 설정 탭) 그대로면 보통 색, 다르면 강조(노랑), 0이면 빨강 */
+  function ruleCls(i, v) { var def = i ? RU.d.def.t : RU.d.def.l; return (i ? 't' : 'l') + (v === 0 ? ' zero' : v !== def ? ' nd' : ''); }
+  function ruleGoTxt() {
+    var E = RU.edit, n = Object.keys(E.cells).filter(function (k) { return E.cells[k][0] !== E.base[k][0] || E.cells[k][1] !== E.base[k][1]; }).length;
+    return n ? '저장 (고친 칸 ' + n + ')' : '저장';
+  }
   function ruleIn(el) {
     var k = el.getAttribute('data-k'), i = +el.getAttribute('data-i'), n = ruleNum(el.value);
     RU.edit.cells[k][i] = isNaN(n) ? el.value : n;
-    var b = RU.edit.base[k], c = RU.edit.cells[k];
-    el.parentNode.className = c[0] !== b[0] || c[1] !== b[1] ? 'chg' : '';
-    el.classList.toggle('zero', n === 0);
+    el.className = ruleCls(i, isNaN(n) ? el.value : n);
+    if ($('ruGo')) $('ruGo').textContent = ruleGoTxt();
   }
   function ruleCol(w) {
     var d = RU.d, first = RU.edit.cells[w + '|' + d.hours[0]];
