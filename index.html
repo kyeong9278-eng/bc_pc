@@ -223,6 +223,7 @@
   .toast { background: var(--navy); color: #fff; padding: 10px 14px; border-radius: 10px; max-width: 380px; white-space: pre-line; box-shadow: 0 4px 16px rgba(0,0,0,.15); }
   .toast.bad { background: var(--red); }
   .toast button { margin-left: 10px; background: transparent; color: #fff; border-color: rgba(255,255,255,.5); padding: 2px 8px; }
+  .shared { font-size: 12px; color: #6b7280; margin: 4px 0 0 22px; line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -240,6 +241,7 @@
   <label for="pw">비밀번호</label>
   <input type="password" id="pw" onkeydown="if(event.key==='Enter')login()">
   <label style="font-weight:400"><input type="checkbox" id="remember" checked> 이 컴퓨터에서 로그인 유지</label>
+  <div class="shared">⚠ <b>여러 사람이 같이 쓰는 PC</b>라면 체크를 끄고, 다 쓴 뒤 꼭 <b>[로그아웃]</b>을 눌러 주세요.<br>로그인 유지를 켜면 다음에 켤 때 바로 보이도록 시간표·회원 자료를 이 컴퓨터에 저장해요. 로그아웃하면 지워져요.</div>
   <div style="margin-top:16px"><button class="main" id="loginGo" onclick="login()" style="width:100%">로그인</button></div>
   <div id="loginMsg"></div>
   <div style="margin-top:14px"><button onclick="changeUrl()" style="font-size:12px">웹앱 주소 바꾸기</button></div>
@@ -253,7 +255,7 @@
     <span id="saving" class="hidden"></span>
     <span id="loadState" style="font-size:12px;opacity:.75;margin-left:8px"></span>
     <span class="who" id="who"></span>
-    <button onclick="logout()">로그아웃</button>
+    <button onclick="logout()" title="여러 사람이 쓰는 PC면 다 쓴 뒤 꼭 눌러 주세요 (이 컴퓨터에 저장한 자료도 지워져요)">로그아웃</button>
   </header>
   <div id="dayView">
   <div class="bar">
@@ -346,7 +348,7 @@
     return fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args || [] }) })
       .then(function (r) { if (!r.ok) throw new Error('서버 연결 오류 (' + r.status + ')'); return r.json(); })
       .then(function (o) {
-        if (o.ok) return o.data;
+        if (o.ok) { if (!/^wa(Login|Logout|Resume|StaffDo)$/.test(fn)) snapSoon(); return o.data; }
         if (o.error === 'LOGIN_EXPIRED' && !retried && read(REM_KEY)) {
           return api('waResume', [read(REM_KEY)], true).then(function (r) {
             if (!r || !r.ok) throw new Error('LOGIN_EXPIRED');
@@ -399,26 +401,96 @@
     var rm = read(REM_KEY);
     api('waLogout', [token(), rm]).catch(function () {});
     setToken(''); store(REM_KEY, '');
-    showLogin('로그아웃했습니다.');
+    SNAP.off = true; clearTimeout(SNAP.t);
+    snapClear(function () {   // 이 컴퓨터에 저장한 자료 지우고, 화면 안 자료도 지우려고 새로 엶
+      try { sessionStorage.setItem('bcpc_bye', '1'); } catch (e) {}
+      location.reload();
+    });
   }
   function boot() {
     if (/웹앱설명서|apphelp/.test(decodeURIComponent(location.hash || ''))) {   // 로그인 없이 웹앱 설명서만 (회원에게 링크로 보낼 수 있음)
       $('appHelpPage').innerHTML = appHelpHtml(false); $('appHelpPage').classList.remove('hidden'); return;
     }
+    var bye = ''; try { bye = sessionStorage.getItem('bcpc_bye'); sessionStorage.removeItem('bcpc_bye'); } catch (e) {}
+    if (bye) { showLogin('로그아웃했습니다. 이 컴퓨터에 저장한 자료도 지웠습니다.'); return; }
     if (!read(URL_KEY)) { showLogin(); return; }
-    if (token()) { start(null); return; }
-    if (read(REM_KEY)) {
-      api('waResume', [read(REM_KEY)]).then(function (r) {
-        if (r && r.ok) { setToken(r.token); start(r.user); } else { store(REM_KEY, ''); showLogin(r && r.msg); }
-      }).catch(function (e) { showLogin(e.message); });
-      return;
-    }
-    showLogin();
+    var rem = read(REM_KEY);
+    if (!token() && !rem) { showLogin(); return; }
+    // 2026-12-17: 로그인 유지를 켠 컴퓨터면 지난번 자료를 먼저 꺼내 바로 그림 → 뒤에서 새로 받기
+    snapGet(function (o) {
+      var had = !!rem && snapUse(o);
+      if (had) snapShow();
+      if (token()) { start(null); return; }
+      api('waResume', [rem]).then(function (r) {
+        if (r && r.ok) { setToken(r.token); start(r.user); } else { store(REM_KEY, ''); snapClear(); showLogin(r && r.msg); }
+      }).catch(function (e) {
+        if (had) toast('서버에 연결하지 못했어요. 저장해 둔 자료를 보여 주는 중이에요. 인터넷을 확인하고 F5를 눌러 주세요.\n' + e.message);
+        else showLogin(e.message);
+      });
+    });
+  }
+
+  // ---------------- 켜자마자 보이기 (2026-12-17 대표 「진행」) ----------------
+  //  · 로그인 유지를 켠 컴퓨터만: 받은 자료(시간표 날짜들·야구교실 줄·회원 목록·모든 회원 정보·이번 달 지출·통합 현황)를
+  //    이 컴퓨터(IndexedDB 'bcpc')에 저장 → 다음에 켜면 그것부터 바로 그림. 모두 '오래됨'으로 되살려 뒤에서 새로 받음
+  //  · 로그아웃하면 지움. 로그인 유지를 끄고 들어오면 저장하지 않고 예전 것도 지움
+  var SNAP = { keep: false, off: false, t: 0, at: 0, used: false };
+  function idb(cb) {
+    var done = false, fin = function (db) { if (!done) { done = true; cb(db); } };
+    try {
+      var q = indexedDB.open('bcpc', 1);
+      q.onupgradeneeded = function () { q.result.createObjectStore('snap'); };
+      q.onsuccess = function () { fin(q.result); }; q.onerror = function () { fin(null); };
+      setTimeout(function () { fin(null); }, 1500);
+    } catch (e) { fin(null); }
+  }
+  function snapGet(cb) { idb(function (db) { if (!db) return cb(null); try { var q = db.transaction('snap').objectStore('snap').get('v'); q.onsuccess = function () { cb(q.result || null); }; q.onerror = function () { cb(null); }; } catch (e) { cb(null); } }); }
+  function snapPut(o) { idb(function (db) { if (db) try { db.transaction('snap', 'readwrite').objectStore('snap').put(o, 'v'); } catch (e) {} }); }
+  function snapClear(cb) { idb(function (db) { if (!db) return cb && cb(); try { var t = db.transaction('snap', 'readwrite'); t.objectStore('snap').delete('v'); t.oncomplete = t.onerror = function () { cb && cb(); }; } catch (e) { cb && cb(); } }); }
+  function localDay() { var x = new Date(); return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); }
+  function snapSoon() { if (!SNAP.keep || SNAP.off) return; clearTimeout(SNAP.t); SNAP.t = setTimeout(snapSave, 3000); }
+  function snapSave() {
+    if (!SNAP.keep || SNAP.off || !token() || !S.user) return;
+    var t = localDay(), lo = addDays(t, -14), hi = addDays(t, 42), days = {}, hob = {}, ym = t.slice(0, 7);
+    Object.keys(DC.days).forEach(function (d) { if (d >= lo && d <= hi) days[d] = DC.days[d].d; });
+    Object.keys(SC.hob).forEach(function (m) { if (m >= addDays(lo, -7) && m <= hi) hob[m] = SC.hob[m]; });
+    var o = { v: 1, at: Date.now(), day: t, user: S.user, days: days, hob: hob, members: M.list, md: MD.map ? { map: MD.map, ver: MD.ver } : null,
+      exp: isAdmin() && EX.cache[ym] ? EX.cache[ym] : null, sm: isAdmin() ? SMV.data : null };
+    try { snapPut(JSON.parse(JSON.stringify(o))); SNAP.at = o.at; } catch (e) {}
+  }
+  /** 저장해 둔 자료를 화면 상태로 (모두 '오래됨' → 화면은 바로, 뒤에서 다시 받음) */
+  function snapUse(o) {
+    if (!o || o.v !== 1 || !o.user) return false;
+    var t = localDay();
+    S.user = o.user; S.today = t;
+    Object.keys(o.days || {}).forEach(function (d) { DC.days[d] = { d: o.days[d], at: 0 }; });
+    Object.keys(o.hob || {}).forEach(function (m) { SC.hob[m] = o.hob[m]; SC.hobAt[m] = 0; });
+    if (o.members) { M.list = o.members; M.stale = true; }
+    if (o.md) { MD.map = o.md.map; MD.ver = o.md.ver; MD.stale = true; }
+    if (o.exp && o.exp.ym === t.slice(0, 7)) { EX.cache[o.exp.ym] = o.exp; EX.old = true; }
+    if (o.sm) { SMV.data = o.sm; SMV.old = true; }
+    SNAP.at = o.at; SNAP.used = true;
+    return true;
+  }
+  /** 서버를 기다리지 않고 저장해 둔 오늘 시간표를 바로 그림 */
+  function snapShow() {
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+    $('who').textContent = S.user.role === 'admin' ? '관리자' : S.user.name;
+    $('navExp').classList.toggle('hidden', S.user.role !== 'admin');
+    $('navSm').classList.toggle('hidden', S.user.role !== 'admin');
+    if (S.user.role === 'coach' && S.filter === '전체') S.filter = S.user.name;
+    var x = new Date(SNAP.at);
+    $('loadState').textContent = '📦 ' + pad(x.getHours()) + ':' + pad(x.getMinutes()) + ' 자료 · 새로 받는 중…';
+    S.day = S.today;
+    if (DC.days[S.today]) show(DC.days[S.today].d);
+    else { $('dayLabel').textContent = dateLabel(S.today); $('grid').innerHTML = '<div class="muted">불러오는 중…</div>'; }
   }
 
   // ---------------- 시간표 ----------------
   function start(user) {
     AL.t0 = Date.now();
+    SNAP.keep = !!read(REM_KEY);   // 로그인 유지를 켠 컴퓨터에만 자료 저장
+    if (!SNAP.keep) snapClear();
     $('login').classList.add('hidden'); $('app').classList.remove('hidden');
     api('waHome', [token()]).then(function (h) {
       S.user = h.user || user; S.today = h.today;
@@ -749,17 +821,17 @@
   var AL = { busy: false, t0: Date.now(), done: false };
   function allPrefetch() {
     if (AL.busy || !S.user) return;
-    if (!MD.stale && !M.stale && (!isAdmin() || (P && EX.cache[S.today.slice(0, 7)] && SMV.data))) return;
+    if (!MD.stale && !M.stale && (!isAdmin() || (P && EX.cache[S.today.slice(0, 7)] && !EX.old && SMV.data && !SMV.old))) return;
     AL.busy = true;
     if (!AL.done) $('loadState').textContent = '데이터 받는 중…';
     var waits = [];
-    if (!M.list || M.stale) waits.push(api('waStaffMembers', [token()]).then(function (l) { M.list = l; M.stale = false; if (S.view === 'mem') drawMemList(); }));
+    if ((!M.list || M.stale) && !M.busy) waits.push(api('waStaffMembers', [token()]).then(function (l) { M.list = l; M.stale = false; if (S.view === 'mem') drawMemList(); }));
     if (MD.stale || !MD.map) waits.push(api('waStaffMemberAll', [token()]).then(function (r) { MD.map = r.map; MD.ver = r.ver; MD.stale = false; }));
     if (isAdmin()) {
       if (!P) waits.push(api('waStaffProducts', [token()]).then(function (r) { P = r; }));
       var ym = S.today.slice(0, 7);
-      if (!EX.cache[ym]) waits.push(api('waStaffExpenses', [token(), ym]).then(function (x) { EX.cache[x.ym] = x; }));
-      if (!SMV.data) waits.push(api('waStaffSummary', [token()]).then(function (x) { if (!SMV.data) SMV.data = x; }));   // 달은 바꾸지 않고 읽기만
+      if (!EX.cache[ym] || EX.old) waits.push(api('waStaffExpenses', [token(), ym]).then(function (x) { EX.cache[x.ym] = x; EX.old = false; if (S.view === 'exp' && EX.ym === x.ym) drawExp(x); }));
+      if (!SMV.data || SMV.old) waits.push(api('waStaffSummary', [token()]).then(function (x) { if (!SMV.data || SMV.old) { SMV.data = x; SMV.old = false; if (S.view === 'sm') drawSm(x); } }));   // 달은 바꾸지 않고 읽기만 (저장해 둔 것은 새로 받은 것으로 바꿈)   // 달은 바꾸지 않고 읽기만
     }
     Promise.all(waits).then(function () {
       AL.busy = false;
@@ -1240,6 +1312,7 @@
         '<li>처음 한 번만 <b>웹앱 주소</b>(휴대폰 웹앱 주소, script.google.com/…/exec)를 넣습니다. 그 컴퓨터에만 저장돼요.</li>' +
         '<li><b>이름</b>에 「관리자」 또는 코치 이름(예: 문코치), <b>비밀번호</b>에 웹앱 비밀번호를 넣고 로그인합니다. 「이 컴퓨터에서 로그인 유지」를 켜 두면 다음부터 자동으로 들어가요.</li>' +
         '<li>로그인하면 뒤에서 <b>모든 데이터를 미리 받습니다</b> (오늘 → 가까운 날 → 4주 스케줄 → 회원 정보' + (A ? ' → 결제권·지출·통합 현황' : '') + '). 위쪽에 「✓ 모두 받음」이 뜨면 어느 탭이든 바로 열려요.</li>' +
+        '<li>로그인 유지를 켠 컴퓨터는 받은 자료를 이 컴퓨터에 저장해 두고, <b>다음에 켜면 그것부터 바로</b> 보여 줘요 (위쪽 「📦 시각 자료」). 뒤에서 새로 받으면 「✓ 모두 받음」. <b>여러 사람이 쓰는 PC</b>는 로그인 유지를 끄고, 다 쓰면 [로그아웃] — 저장한 자료도 지워져요.</li>' +
         '<li>코치는 결제 등록·통합 현황·지출 메뉴가 보이지 않아요. 코치로 로그인하면 처음에 자기 칸만 보입니다(「전체」로 모두 보기).</li></ol>'],
       ['h-day', '시간표 · 출결', '<h3>보기</h3><ul><li>하루 시간표를 코치별 칸으로 봅니다. 트레이닝은 「문코치 트레이닝」처럼 따로 칸이 있어요.</li>' +
         '<li>◀ ▶ 또는 키보드 <kbd>←</kbd> <kbd>→</kbd> 로 날짜 이동, <kbd>T</kbd> 오늘, <kbd>R</kbd> 새로 받기. 「취소 보기」를 누르면 취소된 예약도 보여요.</li>' +
@@ -1323,6 +1396,7 @@
     if (M.busy || (M.list && !M.stale)) { drawMemList(); if (cb && M.list && !M.busy) cb(); else if (cb) M.cbs = (M.cbs || []).concat([cb]); return; }
     M.busy = true;
     if (cb) M.cbs = [cb];
+    if (M.list) drawMemList();   // 받아 둔 목록은 먼저 보여 줌 (2026-12-17)
     api('waStaffMembers', [token()]).then(function (l) {
       M.busy = false; M.list = l; M.stale = false; drawMemList();
       var cbs = M.cbs || []; M.cbs = []; cbs.forEach(function (f) { f(); });
