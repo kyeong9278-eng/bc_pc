@@ -693,7 +693,7 @@
       var tr = h.train, full = h.used >= h.cap;
       html += '<tr class="' + (d.day === d.today && h.h === nowH ? 'now' : '') + (h.allClosed && (!tr || tr.closed) ? ' closed' : '') + '"><td class="h" title="눌러서 이 시간 마감" onclick="openBlock(' + h.h + ')"><b>' + pad(h.h) + ':00</b>' +
         '<span class="cap' + (full ? ' full' : '') + '">' + (h.allClosed ? esc(h.why || '마감') : '레슨 ' + h.used + '/' + h.cap) + '</span>' +
-        (h.all && !h.allClosed ? '<span class="cap' + (h.all.used >= h.all.cap ? ' full' : '') + '">통합 ' + h.all.used + '/' + h.all.cap + '</span>' : '') +
+        (h.all && !h.allClosed ? '<span class="cap' + (h.all.used >= h.all.cap ? ' full' : '') + '" title="통합 정원 = 일할 수 있는 코치 수 (마감된 코치는 뺌)">통합 ' + h.all.used + '/' + h.all.cap + (h.all.base > h.all.cap ? ' <small>(' + h.all.base + '−마감 ' + (h.all.base - h.all.cap) + ')</small>' : '') + '</span>' : '') +
         (tr ? '<span class="cap' + (tr.closed || tr.used >= tr.cap ? ' full' : '') + '">트 ' + (tr.closed ? '마감' : tr.used + '/' + tr.cap) + '</span>' : '') +
         (hob[d.day + '|' + h.h] || []).map(function (x) { return '<span class="hob' + (x.c === '#999999' ? ' g' : '') + '">' + esc(x.t) + '</span>'; }).join('') + '<span class="mk">＋ 마감</span></td>';
       L.list.forEach(function (l, li) {
@@ -703,7 +703,7 @@
         });
         var shut = l.kind === '트레이닝' ? (tr && tr.closed) : h.closed.indexOf(l.coach) >= 0;
         html += '<td class="lane' + (shut ? ' shut' : '') + '" title="빈 곳을 누르면 예약 넣기" onclick="cellBook(' + h.h + ',' + li + ')">';
-        h.blocks.forEach(function (b) { if (b.coach === l.coach || (b.coach === '레슨 전체' && l.kind === '레슨') || (b.coach === '트레이닝' && l.kind === '트레이닝')) html += '<div class="blk">마감' + (b.reason ? ' · ' + esc(b.reason) : '') + (b.coach === '레슨 전체' ? ' (레슨 전체)' : '') + '<button onclick="event.stopPropagation();unblock(\'' + esc(b.id) + '\',\'' + pad(h.h) + ':00 ' + esc(b.coach) + '\')">풀기</button></div>'; });
+        h.blocks.forEach(function (b) { var ctr = b.coach === '센터 마감' || b.coach === '레슨 전체'; if (b.coach === l.coach || ctr || (b.coach === '트레이닝' && l.kind === '트레이닝')) html += '<div class="blk">' + (ctr ? '센터 마감' : '마감') + (b.reason ? ' · ' + esc(b.reason) : '') + '<button onclick="event.stopPropagation();unblock(\'' + esc(b.id) + '\',\'' + pad(h.h) + ':00 ' + esc(b.coach) + '\')">풀기</button></div>'; });
         items.forEach(function (x) {
           html += '<div class="bk' + (x.status === '취소' ? ' cx' : '') + (x.cont ? ' cont' : '') + (S.sel === x.id ? ' sel' : '') + '" onclick="event.stopPropagation();pick(\'' + esc(x.id) + '\')">' +
             '<span><span class="nm">' + esc(x.name) + '</span>' + (x.cont ? ' <span class="muted">(이어서)</span>' : x.hours > 1 ? ' <span class="muted">' + x.hours + '시간</span>' : '') +
@@ -938,7 +938,7 @@
     var f = S.form, d = S.data, tr = (d && d.trainers) || [], sel = S.filter !== '전체' ? S.filter : '';
     $('side').innerHTML = '<h2>마감 추가</h2><div class="muted">' + dateLabel(d.day) + '</div>' +
       '<div class="two"><div><label>시작</label><select id="blFrom">' + hourOpts(f.hour) + '</select></div><div><label>끝 (이 시간까지)</label><select id="blTo">' + hourOpts(f.hour) + '</select></div></div>' +
-      '<label>무엇을 마감</label><select id="blCoach"><option value="">레슨 전체 (모든 코치 레슨)</option>' +
+      '<label>무엇을 마감</label><select id="blCoach"><option value="">센터 마감 (모든 코치 레슨·트레이닝)</option>' +
       d.coaches.map(function (c) { return '<option value="' + esc(c.name) + '"' + (c.name === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') +
       (tr.length ? '<option value="트레이닝">트레이닝만</option>' : '') + '</select>' +
       '<div class="muted" style="font-size:12px;margin-top:4px">코치를 고르면 그 코치의 레슨' + (tr.length ? '과 트레이닝이' : '이') + ' 함께 마감됩니다.</div>' +
@@ -950,7 +950,7 @@
     if (b < a) { var t = a; a = b; b = t; }
     for (var h = a; h <= b; h++) hs.push(h);
     var day = S.data.day, coach = $('blCoach').value, why = $('blWhy').value;
-    var what = '마감 ' + dateLabel(day) + ' ' + pad(a) + ':00' + (b > a ? '~' + pad(b) + ':00' : '') + ' ' + (coach || '레슨 전체');
+    var what = '마감 ' + dateLabel(day) + ' ' + pad(a) + ':00' + (b > a ? '~' + pad(b) + ':00' : '') + ' ' + (coach || '센터 마감');
     S.form = null; drawSide();
     staffDo(what, 'waStaffBlock', [day, hs, coach, why]);
   }
@@ -1471,7 +1471,7 @@
         '<h3>여러 예약 한 번에</h3><ol><li>예약 넣기 창 아래 「📅 여러 예약 한 번에」 또는 회원 화면 「📅 여러 예약」.</li><li>회원 → <b>날짜 하나씩</b>(코치·시간·시간 수·차감·날짜 → 「＋ 추가」) 또는 <b>매주 반복</b>(코치·시간·시간 수·차감·요일·시작일·끝나는 날 또는 횟수 → 「줄 만들기」). 결제권은 줄마다 자동.</li>' +
         '<li>아래 표에서 줄마다 날짜·시간·코치·시간 수·차감을 바꾸거나 ✕로 뺄 수 있어요.</li><li>「미리보기」 → 줄마다 ✅ 문제없음 / ⚠️ 경고(「강제 예약」 체크한 것만 저장) / ⛔ 저장 안 됨, 어느 결제권에서 빠지는지 보여요. <b>예약 가능 회수를 넘는 줄은 ⚠️ 「회수 부족 → 선예약」</b> — 체크하지 않으면 남은 회수만큼만 예약돼요. 「n건 저장」.</li></ol>' +
         '<h3>시간·코치 바꾸기</h3><p>예약을 누르고 오른쪽 아래 「시간·코치 바꾸기」에서 날짜·시간·코치를 고르고 「바꾸기」.</p>' +
-        '<h3>마감</h3><ol><li>왼쪽 <b>시간 칸</b>을 누르면 마감 창이 열려요.</li><li>시작·끝 시간, 무엇을 마감(레슨 전체 / 코치 한 명 — 그 코치 레슨과 트레이닝 함께 / 트레이닝만), 사유를 넣고 「마감하기」.</li><li>칸 안 「마감 · 사유」 옆 「풀기」를 누르면 바로 풀려요.</li></ol>'],
+        '<h3>마감</h3><ol><li>왼쪽 <b>시간 칸</b>을 누르면 마감 창이 열려요.</li><li>시작·끝 시간, 무엇을 마감(센터 마감 = 모든 코치 레슨·트레이닝 / 코치 한 명 — 그 코치 레슨과 트레이닝 함께 / 트레이닝만), 사유를 넣고 「마감하기」.</li><li>칸 안 「마감 · 사유」 옆 「풀기」를 누르면 바로 풀려요.</li></ol>'],
       ['h-sch', '스케줄 (4주)', '<ul><li>시트 「스케줄」 탭과 같은 4주 보기예요 (월요일 시작).</li><li>이름은 코치 색, ✓ 출석, ✕ 결석, (트) 트레이닝. 취소는 안 보여요.</li>' +
         '<li>회색 날 = 하루 휴무, 「마감」·「문코치 마감」 = 시간 마감, 「정원 1」 = 그 시간 정원 1명. 주황 = 야구교실(취미반·등원·하원).</li>' +
         '<li>오늘은 노란 머리, 지금 시간 칸은 초록. ◀ ▶ 주 넘기기, 「이번 주」, 코치 버튼으로 걸러 보기.</li><li><b>칸을 누르면 그 날 시간표</b>로 가요.</li></ul>'],
@@ -1486,7 +1486,8 @@
         '<li>적용 시작일·종료일(비우면 계속)을 넣고 [저장] (관리자만). 기간이 겹치면 시작일이 늦은 표가 이겨요. 표가 없는 날은 설정 탭 기본값.</li>' +
         '<li>기본값(레슨 2 · 통합 3, 설정 탭)과 다른 칸은 노랗게 보여요. 0 = 그 시간 예약 안 받음(빨강). 요일 머리를 누르면 그 요일 전체를 첫 칸 값으로. 「모든 칸 한 번에」로 한꺼번에.</li>' +
         '<li>처음 저장할 때 마감 규칙 탭의 예전 「정원 제한」 줄은 표 시작 전날로 끝내요 (지우지 않음). 시간표 왼쪽 칸에 「레슨 n/n · 통합 n/n」.</li>' +
-        '<li><b>📅 달력 · 일괄 마감</b>: 날짜를 누르면 그날 예약 목록과 [이 날 일괄 마감]. 예약이 있으면 먼저 목록을 보여 주고, 예약 있는 코치의 그 시간만 빼고 마감한 뒤 뺀 시간을 다시 알려 줘요. [일괄 마감 풀기]는 일괄 마감으로 넣은 칸만 풀어요.</li>' +
+        '<li><b>📅 달력 · 하루 마감</b>: 날짜를 누르고 코치(또는 모든 코치)를 골라 [하루 마감]. 회원 예약이 우선이라 그 코치 예약이 있는 시간은 빼고 마감하고, 뺀 시간을 다시 알려 줘요(회원과 조율한 뒤 따로 마감). [고른 코치 마감 풀기]는 일괄 마감으로 넣은 칸만 풀어요.</li>' +
+        '<li><b>통합 정원 = 일할 수 있는 사람 수</b>: 그 시간에 마감된 코치(코치 마감·휴무·센터 마감) 수만큼 자동으로 줄고, 마감을 풀면 다시 올라가요. 시간표 「통합 1/2 (3−마감 1)」. 레슨 정원(공간 수)은 그대로.</li>' +
         '<li><b>🏖 휴무일</b> (관리자): 시작·끝 날짜, 그날도 일하는 코치, 사유 → [휴무 넣기]. 쉬는 코치에게 예약이 있으면 목록을 보여 주고 한 번 더 물어요 (예약은 지워지지 않음). 마감 규칙 탭에 「휴무」 줄로 들어가요.</li></ol>'],
       A ? ['h-sm', '통합 현황', '<ol><li>시트 「통합 현황」 탭을 그대로 보여 줘요 (당월·누적 집계, 월별표, 연별 현황, 코치별 받은 금액, 사업자별 지출, 코치 정산, 오른쪽 아래 메모). 숫자는 시트에서만 고쳐요.</li>' +
         '<li><b>「정산 내역」 버튼</b>(이번 달 옆 남색 버튼)을 누르면 고른 달의 코치 정산 창: 위에 누가 누구에게 보낼 돈 짝별 표 (줄을 누르면 두 코치 사이만 — 줄 돈·차액·보냄·남음, 「전체 보기」로 돌아감). 창 안 [정산 내역](레슨 한 줄씩, 누가 누구에게 얼마 — <b>줄을 누르면 연결된 결제권</b>: 결제일·금액·횟수·사용/잔여·결제수단·받은 사람·종류, 「회원 화면에서 보기」) [정산 송금](보낸 기록 + <b>송금 적기</b>) [정산 기준](결제권별 회당 금액·코치 몫). <kbd>Esc</kbd>로 닫기.</li>' +
@@ -1589,7 +1590,7 @@
     h += holHtml();
     if (d.old.length) h += '<div class="card" style="margin-top:12px;font-size:13px"><b>예전 정원 제한 줄 (마감 규칙 탭)</b><div class="muted" style="margin:4px 0">표를 저장할 때 표 시작 전날로 끝내요 (지우지 않음)</div>' + d.old.map(function (r) { return '<div>· ' + esc(r.label) + ' <span class="muted">' + esc(r.s) + (r.e ? '~' + esc(r.e) : '부터') + '</span></div>'; }).join('') + '</div>';
     h += '</div>';
-    var keep = {}; ['hoS', 'hoE', 'hoM', 'rcWhy', 'ruAL', 'ruAT'].forEach(function (id) { if ($(id)) keep[id] = $(id).value; });
+    var keep = {}; ['hoS', 'hoE', 'hoM', 'rcWhy', 'rcCo', 'ruAL', 'ruAT'].forEach(function (id) { if ($(id)) keep[id] = $(id).value; });
     var kw = Array.prototype.filter.call(document.querySelectorAll('.hoW'), function (el) { return el.checked; }).map(function (el) { return el.value; });
     $('ruleWrap').innerHTML = h;
     Object.keys(keep).forEach(function (id) { if ($(id)) $(id).value = keep[id]; });   // 다시 그려도 적던 글자는 남김
@@ -1618,7 +1619,7 @@
       var day = ym + '-' + pad(k), x = D.days[day] || { list: [] }, cls = 'dc' + (day < D.today ? ' past' : '') + (day === D.today ? ' today' : '') + (C.sel === day ? ' sel' : '') + (x.off ? ' hol' : x.blk ? ' blk' : '');
       h += '<div class="' + cls + '" onclick="calPick(\'' + day + '\')"><span class="dn">' + k + '</span>';
       if (x.off) h += '<span class="tg h">휴무' + (x.off.why && x.off.why !== '휴무' ? ' · ' + esc(x.off.why) : '') + '</span>' + (x.off.work.length ? '<span class="tg h" style="font-weight:400">' + esc(x.off.work.join(', ')) + ' 근무</span>' : '');
-      if (x.blk) h += '<span class="tg b">' + (x.blk.bulk ? '일괄 마감' : '마감 ' + x.blk.n + '칸') + '</span>';
+      if (x.blk) h += '<span class="tg b">' + (x.blk.bulk ? (x.blk.co && x.blk.co['센터'] ? '모든 코치 마감' : '마감 ' + esc(Object.keys(x.blk.co || {}).join(', '))) : '마감 ' + x.blk.n + '칸') + '</span>';
       if (x.list.length) h += '<span class="tg n">예약 ' + x.list.length + '</span>';
       h += '</div>';
     }
@@ -1630,32 +1631,34 @@
     var D = RU.cal.d, w = ['일', '월', '화', '수', '목', '금', '토'][new Date(day.replace(/-/g, '/')).getDay()];
     var h = '<div class="rday" id="rday"><b style="font-size:15px">' + esc(day) + ' (' + w + ')</b>';
     if (x.off) h += ' <span class="tag red">휴무' + (x.off.why ? ' · ' + esc(x.off.why) : '') + (x.off.work.length ? ' · ' + esc(x.off.work.join(', ')) + ' 근무' : '') + '</span>';
-    if (x.blk) h += ' <span class="tag">' + (x.blk.bulk ? '일괄 마감 ' + x.blk.bulk + '칸' : '') + (x.blk.n > x.blk.bulk ? (x.blk.bulk ? ' · ' : '') + '다른 마감 ' + (x.blk.n - x.blk.bulk) + '칸' : '') + '</span>';
+    if (x.blk) h += ' <span class="tag">' + (x.blk.bulk ? '일괄 마감: ' + Object.keys(x.blk.co || {}).map(function (c) { return (c === '센터' ? '센터(모든 코치)' : c) + ' ' + x.blk.co[c] + '칸'; }).join(', ') : '') + (x.blk.n > x.blk.bulk ? (x.blk.bulk ? ' · ' : '') + '다른 마감 ' + (x.blk.n - x.blk.bulk) + '칸' : '') + '</span>';
     h += '<div style="margin:8px 0">' + (x.list.length ? '<b>예약 ' + x.list.length + '건</b>' + x.list.map(function (b) { return '<div class="rbk">' + esc(b.t) + (b.h > 1 ? ' (' + b.h + '시간)' : '') + ' · ' + esc(b.c) + (b.k === '트레이닝' ? ' 트레이닝' : '') + ' · <b>' + esc(b.n) + '</b></div>'; }).join('') : '<span class="muted">예약 없음</span>') + '</div>';
     if (day >= D.today) {
       h += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">';
-      if (!(x.blk && x.blk.bulk)) h += '<input type="text" id="rcWhy" placeholder="사유 (선택)" style="width:160px"><button class="main" onclick="dayClose(\'' + day + '\')">이 날 일괄 마감</button>';
-      else h += '<button onclick="dayOpen(\'' + day + '\')">일괄 마감 풀기</button>';
+      h += '<select id="rcCo"><option value="">모든 코치 (센터 마감)</option>' + D.coaches.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('') + '</select>';
+      h += '<input type="text" id="rcWhy" placeholder="사유 (예: 개인 사정)" style="width:170px"><button class="main" onclick="dayClose(\'' + day + '\')">하루 마감</button>';
+      if (x.blk && x.blk.bulk) h += '<button onclick="dayOpen(\'' + day + '\')">고른 코치 마감 풀기</button>';
       if (D.admin) h += '<button onclick="holFill(\'' + day + '\')">이 날 휴무 넣기 →</button>';
       h += '</div>';
-      if (x.list.length && !(x.blk && x.blk.bulk)) h += '<div class="muted" style="font-size:12px;margin-top:6px">예약이 있으면 먼저 알려 주고, 예약 있는 코치의 그 시간만 빼고 마감해요.</div>';
+      h += '<div class="muted" style="font-size:12px;margin-top:6px">회원 예약이 우선: 고른 코치에게 예약이 있으면 먼저 알려 주고, 그 시간은 빼고 마감해요 (회원과 조율한 뒤 따로 마감). 마감된 코치 수만큼 그 시간 통합 정원이 줄어요.</div>';
     } else h += '<div class="muted" style="font-size:12px">지난 날은 바꿀 수 없어요.</div>';
     return h + '</div>';
   }
   function calReload() { RU.cal.d = RU.cal.d; loadCal(RU.cal.ym); loadRule(true); }
   function dayClose(day) {
-    var why = $('rcWhy') ? $('rcWhy').value.trim() : '';
+    var why = $('rcWhy') ? $('rcWhy').value.trim() : '', co = $('rcCo') ? $('rcCo').value : '', who = co || '모든 코치';
     var go = function (f) {
-      staffDo(day + ' 일괄 마감', 'waStaffDayClose', [day, why, !!f], null, function () { go(true); }, function (r) {
-        if (r.skipped && r.skipped.length) askQ('📢 다시 알림: ' + day + '\n\n예약이 있어서 마감하지 않은 시간 (그 코치만 열려 있어요):\n' + r.skipped.join('\n') + '\n\n이 예약은 그대로예요. 회원에게 직접 알려 주세요.', function () {}, null, '확인');
+      staffDo(day + ' ' + who + ' 하루 마감', 'waStaffDayClose', [day, co, why, !!f], null, function () { go(true); }, function (r) {
+        if (r.skipped && r.skipped.length) askQ('📢 다시 알림: ' + day + ' ' + who + '\n\n회원 예약이 있어서 마감하지 않은 시간:\n' + r.skipped.join('\n') + '\n\n회원과 조율한 뒤 시간표에서 그 시간을 따로 마감해 주세요.', function () {}, null, '확인');
         calReload();
-      }, '그 시간 빼고 마감');
+      }, '예약 시간 빼고 마감');
     };
     go(false);
   }
   function dayOpen(day) {
-    askQ(day + ' 일괄 마감을 풀까요?\n\n(일괄 마감으로 넣은 칸만 풀려요. 따로 넣은 마감은 그대로)', function () {
-      staffDo(day + ' 일괄 마감 풀기', 'waStaffDayOpen', [day], null, null, function () { calReload(); });
+    var co = $('rcCo') ? $('rcCo').value : '', who = co || '모든 코치';
+    askQ(day + ' ' + who + ' 일괄 마감을 풀까요?\n\n(일괄 마감으로 넣은 칸만 풀려요. 시간표에서 따로 넣은 마감은 그대로)', function () {
+      staffDo(day + ' ' + who + ' 마감 풀기', 'waStaffDayOpen', [day, co], null, null, function () { calReload(); });
     }, null, '마감 풀기');
   }
   // 휴무일 (관리자): 마감 규칙 탭 '휴무' 줄. 일하는 코치는 그날도 예약을 받음
