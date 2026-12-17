@@ -238,6 +238,7 @@
   #many td select, #many td input { padding: 4px 6px; }
   #many tr.ok td { background: #f3faf4; } #many tr.warn td { background: #fff8e6; } #many tr.bad td { background: #fdecee; }
   #many .res { font-size: 12px; line-height: 1.45; }
+  #many input.big { width: 22px; height: 22px; cursor: pointer; accent-color: var(--red); }
   #many .foot { display: flex; gap: 8px; align-items: center; margin-top: 14px; position: sticky; bottom: -22px; background: #fff; padding: 10px 0 4px; }
 
   /* 알림 */
@@ -1424,8 +1425,8 @@
         '<h3>예약 넣기 (대리 예약)</h3><ol><li>시간표의 <b>빈 곳</b>을 누르면 그 시간·그 코치로 오른쪽에 예약 창이 열려요.</li><li>회원 이름을 치고 <kbd>Enter</kbd>(맨 위 회원 선택) 또는 목록에서 누릅니다.</li>' +
         '<li>날짜·시간·코치·시간 수·<b>차감 회수</b>·종류·결제권(비우면 자동)·메모를 확인하고 「예약하기」. 차감 회수는 처음엔 시간 수와 같고, 2시간을 잡아도 1회만 빼려면 1로 바꿔요 (0 = 차감 없음).</li><li>정원 초과·마감·겹침·회수 부족이면 가운데 창에서 한 번 묻습니다. 「그래도 저장」을 누르면 저장돼요.</li>' +
         '<li>이미 넣은 예약의 차감 회수는 예약을 누르고 오른쪽 「차감 회수」에서 바꿔요.</li></ol>' +
-        '<h3>여러 예약 한 번에</h3><ol><li>예약 넣기 창 아래 「📅 여러 예약 한 번에」 또는 회원 화면 「📅 여러 예약」.</li><li>회원 → 공통 값(코치·종류·시간·시간 수·차감·결제권·메모) → <b>매주 반복</b>(요일·시작일·끝나는 날 또는 횟수 → 「줄 만들기」) 또는 <b>날짜 하나씩</b>(「＋ 추가」).</li>' +
-        '<li>아래 표에서 줄마다 날짜·시간·코치·시간 수·차감을 바꾸거나 ✕로 뺄 수 있어요.</li><li>「미리보기」 → 줄마다 ✅ 문제없음 / ⚠️ 경고(「그래도 저장」 체크한 것만 저장) / ⛔ 저장 안 됨, 어느 결제권에서 빠지는지 보여요. 「n건 저장」.</li></ol>' +
+        '<h3>여러 예약 한 번에</h3><ol><li>예약 넣기 창 아래 「📅 여러 예약 한 번에」 또는 회원 화면 「📅 여러 예약」.</li><li>회원 → <b>날짜 하나씩</b>(코치·시간·시간 수·차감·날짜 → 「＋ 추가」) 또는 <b>매주 반복</b>(코치·시간·시간 수·차감·요일·시작일·끝나는 날 또는 횟수 → 「줄 만들기」). 결제권은 줄마다 자동.</li>' +
+        '<li>아래 표에서 줄마다 날짜·시간·코치·시간 수·차감을 바꾸거나 ✕로 뺄 수 있어요.</li><li>「미리보기」 → 줄마다 ✅ 문제없음 / ⚠️ 경고(「강제 예약」 체크한 것만 저장) / ⛔ 저장 안 됨, 어느 결제권에서 빠지는지 보여요. <b>예약 가능 회수를 넘는 줄은 ⚠️ 「회수 부족 → 선예약」</b> — 체크하지 않으면 남은 회수만큼만 예약돼요. 「n건 저장」.</li></ol>' +
         '<h3>시간·코치 바꾸기</h3><p>예약을 누르고 오른쪽 아래 「시간·코치 바꾸기」에서 날짜·시간·코치를 고르고 「바꾸기」.</p>' +
         '<h3>마감</h3><ol><li>왼쪽 <b>시간 칸</b>을 누르면 마감 창이 열려요.</li><li>시작·끝 시간, 무엇을 마감(레슨 전체 / 코치 한 명 — 그 코치 레슨과 트레이닝 함께 / 트레이닝만), 사유를 넣고 「마감하기」.</li><li>칸 안 「마감 · 사유」 옆 「풀기」를 누르면 바로 풀려요.</li></ol>'],
       ['h-sch', '스케줄 (4주)', '<ul><li>시트 「스케줄」 탭과 같은 4주 보기예요 (월요일 시작).</li><li>이름은 코치 색, ✓ 출석, ✕ 결석, (트) 트레이닝. 취소는 안 보여요.</li>' +
@@ -1679,7 +1680,7 @@
   }
 
   // ---------------- 여러 예약 한 번에 (2026-12-17 대표 「진행」) ----------------
-  //  회원 → 공통 값(코치·종류·시간·시간 수·차감·결제권·메모) → 날짜 만들기(매주 반복 / 날짜 하나씩) → 줄마다 고치기
+  //  회원 → 날짜 만들기(날짜 하나씩 / 매주 반복, 상자마다 코치·시간·시간 수·차감) → 줄마다 고치기 (결제권은 자동)
   //  → [미리보기] 서버 waStaffBookPlan 이 줄마다 ✅ / ⚠️ 경고(체크하면 그래도 저장) / ⛔ 저장 불가, 결제권을 알려 줌 → [저장] waStaffBookMany
   var MN = { mid: '', name: '', rows: [], plan: null, dows: {}, busy: false };
   function mnCoaches() { var d = S.data || (DC.days[S.today] && DC.days[S.today].d); return (d && d.coaches) || []; }
@@ -1693,29 +1694,30 @@
     var c = { coach: pre.coach || (S.user && S.user.role === 'coach' ? S.user.name : (S.filter !== '전체' ? S.filter : mnCoaches()[0].name)), kind: pre.kind || '레슨',
               hour: pre.hour != null ? pre.hour : 15, hours: pre.hours || 1, day: pre.day || S.today };
     var tr = mnTrainers();
+    var box = function (p) {   // 날짜 하나씩·매주 반복 상자 안의 코치·종류·시간·시간 수·차감 칸 (p = 'mo' / 'mr')
+      return '<div class="g" style="grid-template-columns:1.2fr 1fr 1fr .8fr 1.1fr;margin-top:8px">' +
+        '<div><label>코치</label><select id="' + p + 'Coach">' + mnCoaches().map(function (x) { return '<option' + (x.name === c.coach ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></div>' +
+        '<div><label>종류</label><select id="' + p + 'Kind"><option' + (c.kind === '레슨' ? ' selected' : '') + '>레슨</option>' + (tr.length ? '<option' + (c.kind === '트레이닝' ? ' selected' : '') + '>트레이닝</option>' : '') + '</select></div>' +
+        '<div><label>시간</label><select id="' + p + 'Hour">' + hourOpts(c.hour) + '</select></div>' +
+        '<div><label>시간 수</label><select id="' + p + 'Hours" onchange="dedFill(\'' + p + '\')">' + [1, 2, 3].map(function (h) { return '<option' + (h === c.hours ? ' selected' : '') + '>' + h + '</option>'; }).join('') + '</select></div>' +
+        '<div><label>차감 회수</label><select id="' + p + 'Ded" onchange="this.dataset.touched=1"></select></div></div>';
+    };
     $('manyBox').innerHTML = '<div style="display:flex;align-items:center;gap:10px"><h2>📅 여러 예약 한 번에</h2><span class="sp" style="flex:1"></span><button onclick="manyClose()">닫기 (Esc)</button></div>' +
       '<h3>1. 회원</h3><div style="display:grid;grid-template-columns:320px 1fr;gap:10px;align-items:start"><input type="text" id="mnQ" placeholder="이름으로 찾기 (Enter = 맨 위)" oninput="MN.mid=\'\';mnFind()" onkeydown="if(event.key===\'Enter\'){var e=$(\'mnPick\').querySelector(\'.mi\');if(e)e.click();}"><div id="mnPick"></div></div>' +
-      '<h3>2. 공통 값 <span class="muted" style="font-weight:400;font-size:12px">— 새로 만드는 줄에 들어가요. 이미 만든 줄에 넣으려면 「모든 줄에 적용」</span></h3>' +
-      '<div class="g g7"><div><label>코치</label><select id="mnCoach">' + mnCoaches().map(function (x) { return '<option' + (x.name === c.coach ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></div>' +
-      '<div><label>종류</label><select id="mnKind"><option' + (c.kind === '레슨' ? ' selected' : '') + '>레슨</option>' + (tr.length ? '<option' + (c.kind === '트레이닝' ? ' selected' : '') + '>트레이닝</option>' : '') + '</select></div>' +
-      '<div><label>시간</label><select id="mnHour">' + hourOpts(c.hour) + '</select></div>' +
-      '<div><label>시간 수</label><select id="mnHours" onchange="dedFill(\'mn\')"><option' + (c.hours === 1 ? ' selected' : '') + '>1</option><option' + (c.hours === 2 ? ' selected' : '') + '>2</option><option' + (c.hours === 3 ? ' selected' : '') + '>3</option></select></div>' +
-      '<div><label>차감 회수</label><select id="mnDed" onchange="this.dataset.touched=1"></select></div>' +
-      '<div><label>결제권</label><select id="mnPay" onchange="MN.plan=null;mnDraw()"><option value="">자동 (줄마다 맞는 것, 전용권 먼저)</option></select></div>' +
-      '<div><label>메모 (모든 줄)</label><input type="text" id="mnMemo" placeholder="선택"></div></div>' +
-      '<div style="margin-top:6px"><button onclick="mnApplyAll()">공통 값을 모든 줄에 적용</button></div>' +
-      '<h3>3. 날짜 만들기</h3><div class="mk2">' +
-      '<div class="pane"><b>매주 반복</b><div class="dow" style="margin:8px 0">' + ['월', '화', '수', '목', '금', '토', '일'].map(function (w, i) { return '<button id="mnDow' + i + '" onclick="mnDow(' + i + ')">' + w + '</button>'; }).join('') + '</div>' +
-      '<div class="g" style="grid-template-columns:1fr 1fr .8fr auto"><div><label>시작일</label><input type="date" id="mnFrom" value="' + c.day + '"></div><div><label>끝나는 날</label><input type="date" id="mnTo"></div>' +
-      '<div><label>또는 횟수</label><input type="number" id="mnCnt" min="1" max="60" placeholder="예: 8"></div><div><button class="on" onclick="mnRepeat()">줄 만들기</button></div></div>' +
-      '<div class="muted" style="font-size:12px;margin-top:6px">요일을 고르고 끝나는 날 또는 횟수 중 하나를 넣어요. 시간·코치는 위 공통 값으로 들어가고, 아래 표에서 줄마다 바꿀 수 있어요.</div></div>' +
-      '<div class="pane"><b>날짜 하나씩</b><div class="g" style="grid-template-columns:1fr auto;margin-top:8px"><div><label>날짜</label><input type="date" id="mnOne" value="' + c.day + '" onkeydown="if(event.key===\'Enter\')mnAddOne()"></div><div><button class="on" onclick="mnAddOne()">＋ 추가</button></div></div>' +
-      '<div class="muted" style="font-size:12px;margin-top:6px">날짜를 고르고 「추가」(Enter). 요일이 제각각인 예약에 써요.</div></div></div>' +
-      '<h3>4. 만들 예약 <span id="mnCount" class="muted" style="font-weight:400"></span></h3><div id="mnRows"></div>' +
+      '<h3>2. 날짜 만들기 <span class="muted" style="font-weight:400;font-size:12px">— 결제권은 줄마다 자동 (전용권 먼저)</span></h3><div class="mk2">' +
+      '<div class="pane"><b>날짜 하나씩</b>' + box('mo') +
+      '<div class="g" style="grid-template-columns:1fr auto;margin-top:8px"><div><label>날짜</label><input type="date" id="mnOne" value="' + c.day + '" onkeydown="if(event.key===\'Enter\')mnAddOne()"></div><div><button class="on" onclick="mnAddOne()">＋ 추가</button></div></div>' +
+      '<div class="muted" style="font-size:12px;margin-top:6px">날짜를 고르고 「추가」(Enter). 요일이 제각각인 예약에 써요.</div></div>' +
+      '<div class="pane"><b>매주 반복</b>' + box('mr') + '<div class="dow" style="margin:8px 0">' + ['월', '화', '수', '목', '금', '토', '일'].map(function (w, i) { return '<button id="mnDow' + i + '" onclick="mnDow(' + i + ')">' + w + '</button>'; }).join('') + '</div>' +
+      '<div class="g" style="grid-template-columns:1fr 1fr 96px"><div><label>시작일</label><input type="date" id="mnFrom" value="' + c.day + '"></div><div><label>끝나는 날</label><input type="date" id="mnTo"></div>' +
+      '<div><label>또는 횟수</label><input type="number" id="mnCnt" min="1" max="60" placeholder="예: 8"></div></div><div style="margin-top:8px"><button class="on" style="width:100%" onclick="mnRepeat()">줄 만들기</button></div>' +
+      '<div class="muted" style="font-size:12px;margin-top:6px">요일을 고르고 끝나는 날 또는 횟수 중 하나를 넣어요. 아래 표에서 줄마다 바꿀 수 있어요.</div></div></div>' +
+      '<h3>3. 만들 예약 <span id="mnCount" class="muted" style="font-weight:400"></span></h3><div id="mnRows"></div>' +
       '<div class="foot"><button onclick="mnPreview()" id="mnPrevBtn">미리보기 (확인)</button><button class="main" id="mnSave" onclick="mnSave()" disabled>저장</button>' +
+      '<input type="text" id="mnMemo" placeholder="메모 (모든 줄, 선택)" style="width:220px">' +
       '<button onclick="if(MN.rows.length&&confirm(\'만든 줄을 모두 지울까요?\')){MN.rows=[];MN.plan=null;mnDraw();}">줄 모두 지우기</button><span id="mnNote" class="muted" style="font-size:12px"></span></div>';
     $('many').classList.remove('hidden');
-    dedFill('mn');
+    dedFill('mo'); dedFill('mr');
     if (MN.mid) $('mnQ').value = MN.name;
     if (!M.list || M.stale) loadMembers(function () { mnFind(); });
     mnFind(); mnDraw();
@@ -1725,7 +1727,6 @@
   function mnFind() {
     var el = $('mnPick'); if (!el) return;
     var m = MN.mid && bkMember(MN.mid), q = $('mnQ').value.replace(/\s/g, '');
-    mnPayOpts(m);
     if (MN.mid) { el.innerHTML = '<div style="padding-top:6px">선택: <b style="color:var(--navy)">' + esc(MN.name) + '</b>' + (m ? ' · 예약 가능 ' + esc(m.avail) + '회' : '') + '</div>'; return; }
     if (!M.list) { el.innerHTML = '<div class="muted" style="padding-top:6px">회원 목록 불러오는 중…</div>'; return; }
     if (!q) { el.innerHTML = '<div class="muted" style="padding-top:6px">이름을 넣으면 아래에 회원이 나와요.</div>'; return; }
@@ -1735,21 +1736,15 @@
     }).join('') + '</div>' : '<div class="muted" style="padding-top:6px">맞는 회원이 없습니다.</div>';
   }
   function mnPickM(id) { var m = bkMember(id); if (!m) return; MN.mid = id; MN.name = m.name; MN.plan = null; $('mnQ').value = m.name; mnFind(); mnDraw(); }
-  function mnPayOpts(m) {
-    var el = $('mnPay'); if (!el) return;
-    var cur = el.value;
-    el.innerHTML = '<option value="">자동 (줄마다 맞는 것, 전용권 먼저)</option>' + (m ? (m.passes || []).filter(function (p) { return p.avail > 0; }).map(function (p) {
-      return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.label) + ' · 예약 가능 ' + esc(p.avail) + '회</option>';
-    }).join('') : '');
-  }
+
   function mnDow(i) { MN.dows[i] = !MN.dows[i]; $('mnDow' + i).classList.toggle('on', !!MN.dows[i]); }
-  function mnCommon() {
-    var h = +$('mnHours').value || 1;
-    return { coach: $('mnCoach').value, kind: $('mnKind').value, hour: +$('mnHour').value, hours: h, ded: Math.min(h, +$('mnDed').value) };
+  function mnCommon(p) {
+    var h = +$(p + 'Hours').value || 1;
+    return { coach: $(p + 'Coach').value, kind: $(p + 'Kind').value, hour: +$(p + 'Hour').value, hours: h, ded: Math.min(h, +$(p + 'Ded').value) };
   }
-  function mnAdd(day) {
+  function mnAdd(day, p) {
     if (MN.rows.length >= 60) { toast('한 번에 60건까지 넣을 수 있어요.', false); return false; }
-    var c = mnCommon(); c.day = day; c.force = false;
+    var c = mnCommon(p); c.day = day; c.force = false;
     MN.rows.push(c); return true;
   }
   function mnSort() { MN.rows.sort(function (a, b) { return (a.day + pad(a.hour)) < (b.day + pad(b.hour)) ? -1 : (a.day + pad(a.hour)) > (b.day + pad(b.hour)) ? 1 : 0; }); }
@@ -1765,7 +1760,7 @@
       if (to && d > to) break;
       if (cnt && n >= cnt) break;
       var p = d.split('-'), w = (new Date(+p[0], +p[1] - 1, +p[2]).getDay() + 6) % 7;   // 월=0
-      if (ds.indexOf(w) >= 0) { if (!mnAdd(d)) break; n++; }
+      if (ds.indexOf(w) >= 0) { if (!mnAdd(d, 'mr')) break; n++; }
       d = addDays(d, 1);
     }
     if (!n) { toast('그 기간에 고른 요일이 없어요.', false); return; }
@@ -1774,16 +1769,11 @@
   }
   function mnAddOne() {
     var d = $('mnOne').value; if (!d) { toast('날짜를 골라 주세요.', false); return; }
-    if (!mnAdd(d)) return;
+    if (!mnAdd(d, 'mo')) return;
     mnSort(); MN.plan = null; mnDraw();
     $('mnOne').value = addDays(d, 7);   // 다음 주 같은 요일을 미리 넣어 둠
   }
-  function mnApplyAll() {
-    if (!MN.rows.length) { toast('아직 만든 줄이 없어요.', false); return; }
-    var c = mnCommon();
-    MN.rows.forEach(function (r) { r.coach = c.coach; r.kind = c.kind; r.hour = c.hour; r.hours = c.hours; r.ded = c.ded; });
-    mnSort(); MN.plan = null; mnDraw();
-  }
+
   function mnSet(i, k, v) {
     var r = MN.rows[i]; if (!r) return;
     if (k === 'force') { r.force = v; mnFoot(); return; }
@@ -1801,7 +1791,7 @@
     $('mnCount').textContent = MN.rows.length ? '(' + MN.rows.length + '줄)' : '';
     if (!MN.rows.length) { el.innerHTML = '<div class="muted">위 「줄 만들기」나 「＋ 추가」로 날짜를 넣으면 여기에 줄이 생겨요.</div>'; mnFoot(); return; }
     var wk = function (d) { var p = d.split('-'); return '일월화수목금토'[new Date(+p[0], +p[1] - 1, +p[2]).getDay()]; };
-    el.innerHTML = '<table><tr><th>#</th><th>날짜</th><th>시간</th><th>코치</th><th>종류</th><th>시간 수</th><th>차감</th><th style="width:34%">확인 결과 · 결제권</th><th>그래도 저장</th><th></th></tr>' +
+    el.innerHTML = '<table><tr><th>#</th><th>날짜</th><th>시간</th><th>코치</th><th>종류</th><th>시간 수</th><th>차감</th><th style="width:34%">확인 결과 · 결제권</th><th>강제 예약</th><th></th></tr>' +
       MN.rows.map(function (r, i) {
         var x = P2 && P2[i], cls = !x ? '' : x.err ? 'bad' : x.why.length ? 'warn' : 'ok';
         var res = !x ? '<span class="muted">미리보기 전</span>' : x.err ? '⛔ ' + esc(x.err) :
@@ -1815,7 +1805,7 @@
           '<td><select onchange="mnSet(' + i + ',\'hours\',this.value)">' + [1, 2, 3].map(function (h) { return '<option' + (h === r.hours ? ' selected' : '') + '>' + h + '</option>'; }).join('') + '</select></td>' +
           '<td><select onchange="mnSet(' + i + ',\'ded\',this.value)">' + dOpts + '</select></td>' +
           '<td class="res">' + res + '</td>' +
-          '<td style="text-align:center">' + (x && !x.err && x.why.length ? '<input type="checkbox"' + (r.force ? ' checked' : '') + ' onchange="mnSet(' + i + ',\'force\',this.checked)">' : '') + '</td>' +
+          '<td style="text-align:center">' + (x && !x.err && x.why.length ? '<input type="checkbox" class="big" title="경고가 있어도 이 줄을 저장"' + (r.force ? ' checked' : '') + ' onchange="mnSet(' + i + ',\'force\',this.checked)">' : '') + '</td>' +
           '<td><button onclick="mnDel(' + i + ')" title="이 줄 빼기">✕</button></td></tr>';
       }).join('') + '</table>';
     mnFoot();
@@ -1829,7 +1819,7 @@
     if (!P2) { $('mnNote').textContent = MN.rows.length ? '줄을 고치면 다시 「미리보기」를 눌러야 저장할 수 있어요.' : ''; return; }
     var warn = P2.filter(function (x) { return !x.err && x.why.length; }).length, bad = P2.filter(function (x) { return x.err; }).length;
     var pre = P2.filter(function (x, i) { return !x.err && !x.pid && (!x.why.length || MN.rows[i].force); }).length;
-    $('mnNote').textContent = '✅ ' + P2.filter(function (x) { return !x.err && !x.why.length; }).length + '건' + (warn ? ' · ⚠️ ' + warn + '건 (체크한 것만 저장)' : '') + (bad ? ' · ⛔ ' + bad + '건 (저장 안 됨)' : '') + (pre ? ' · 그중 선예약 ' + pre + '건' : '');
+    $('mnNote').textContent = '✅ ' + P2.filter(function (x) { return !x.err && !x.why.length; }).length + '건' + (warn ? ' · ⚠️ ' + warn + '건 (강제 예약 체크한 것만 저장)' : '') + (bad ? ' · ⛔ ' + bad + '건 (저장 안 됨)' : '') + (pre ? ' · 그중 선예약 ' + pre + '건' : '');
   }
   function mnItems() { return MN.rows.map(function (r) { return { day: r.day, hour: r.hour, coach: r.coach, kind: r.kind, hours: r.hours, ded: r.ded, force: !!r.force }; }); }
   function mnPreview() {
@@ -1837,7 +1827,7 @@
     if (!MN.rows.length) { toast('만들 예약이 없어요. 날짜를 넣어 주세요.', false); return; }
     var btn = $('mnPrevBtn'); btn.disabled = true; btn.textContent = '확인하는 중…';
     var sig = JSON.stringify(mnItems());
-    api('waStaffBookPlan', [token(), MN.mid, mnItems(), $('mnPay').value]).then(function (r) {
+    api('waStaffBookPlan', [token(), MN.mid, mnItems(), '']).then(function (r) {
       btn.disabled = false; btn.textContent = '미리보기 (확인)';
       if (!r || !r.ok) { toast((r && r.msg) || '확인하지 못했어요.', false); return; }
       if (JSON.stringify(mnItems()) !== sig) return;   // 그 사이 줄을 고침
@@ -1850,7 +1840,7 @@
   }
   function mnSave() {
     var go = mnGo(); if (!go.length) return;
-    var items = mnItems(), name = MN.name, mid = MN.mid, memo = $('mnMemo').value, pay = $('mnPay').value;
+    var items = mnItems(), name = MN.name, mid = MN.mid, memo = $('mnMemo').value, pay = '';
     var first = go[0].day;
     MN.busy = true; manyClose();
     staffDo('여러 예약 ' + name + ' ' + go.length + '건', 'waStaffBookMany', [mid, items, memo, pay], function () {
