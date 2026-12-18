@@ -94,6 +94,10 @@
   .num.trial { background: #FFF6D6; border: 1px solid #F0B400; }
   .num.trial b, .num.trial span { color: #7A4B00; }
   tr.trial > td { background: #FFF8DD; }
+  /* 만료 임박 (2026-12-18): 만료일 10일 전부터 */
+  .exptag { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 10px; background: #FFE8D1; color: #9A4A00; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .exptag.red { background: #FDE2E5; color: #B00020; }
+  .num .exptag { display: block; margin: 4px 0 0; width: max-content; }
   .tag.red { background: #fdecee; color: var(--red); }
 
   /* 시간표 표 */
@@ -644,6 +648,15 @@
       if (first) { if (!schReady(mondayOf(S.today))) schPrefetch(); else prefetch(S.day || day); }   // 어제·내일·모레 다음은 4주 스케줄
     }).catch(function () { if (gen === DC.gen) { DC.busy = false; DC.want = {}; } done(); });
   }
+  /** 만료일까지 남은 날 (오늘 = 0) · 만료 10일 전부터 「⏰ 12/31까지 · D-3」 (3일 이하 빨강) */
+  function dLeft(exp) { var p = String(exp).split('-'), t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(+p[0], +p[1] - 1, +p[2]) - t) / 86400000); }
+  function md(exp) { var p = String(exp).split('-'); return (+p[1]) + '/' + (+p[2]); }
+  function expTag(exp) {
+    if (!exp) return '';
+    var n = dLeft(exp);
+    if (n < 0 || n > 10) return '';
+    return '<span class="exptag' + (n <= 3 ? ' red' : '') + '">⏰ ' + (n ? md(exp) + '까지 · D-' + n : '오늘까지') + '</span>';
+  }
   function isTr(s) { return String(s || '').indexOf('체험') >= 0; }   // 체험권 (결제권 이름에 '체험')
   function loadDay(day) {
     S.day = day; S.sel = ''; S.ask = ''; S.form = null;
@@ -904,7 +917,7 @@
   function drawPayOpts(m) {
     var el = $('bkPay'); if (!el) return;
     el.innerHTML = '<option value="">자동 (체험권·전용권 먼저)</option>' + (m ? (m.passes || []).filter(function (p) { return p.avail > 0; }).map(function (p) {
-      return '<option value="' + esc(p.id) + '"' + (p.trial ? ' style="background:#FFF1B8;font-weight:700"' : '') + '>' + (p.trial ? '🎁 ' : '') + esc(p.label) + ' · 예약 가능 ' + esc(p.avail) + '회</option>';
+      return '<option value="' + esc(p.id) + '"' + (p.trial ? ' style="background:#FFF1B8;font-weight:700"' : '') + '>' + (p.trial ? '🎁 ' : '') + esc(p.label) + ' · 예약 가능 ' + esc(p.avail) + '회' + (p.exp ? ' · ' + md(p.exp) + '까지' : '') + '</option>';
     }).join('') : '');
   }
   function doBook() {
@@ -1798,23 +1811,23 @@
       if (!list.length) return '<div class="muted">없습니다.</div>';
       return '<table class="list"><tr><th>날짜</th><th>시간</th><th>코치</th><th>상태</th></tr>' + list.map(function (b) {
         return '<tr class="go ' + cls + '" title="그 날 시간표로" onclick="goBooking(\'' + esc(b.date) + '\',\'' + esc(b.id) + '\')"><td>' + dateLabel(b.date) + '</td><td>' + esc(b.time) + (b.hours > 1 ? ' (' + b.hours + '시간)' : '') + (b.ded != null && b.ded !== b.hours ? ' <span class="tag">차감 ' + b.ded + '</span>' : '') + '</td>' +
-          '<td>' + lane(b) + (b.paid || b.status === '취소' ? '' : '<span class="tag red">결제 전</span>') + '</td><td><span class="st s-' + esc(b.status) + '" style="padding:1px 8px;border-radius:10px;font-size:12px">' + esc(b.status) + '</span></td></tr>';
+          '<td>' + lane(b) + (b.paid || b.status === '취소' ? '' : '<span class="tag red">결제 전</span>') + (b.late ? '<span class="tag red" title="연결된 결제권의 만료일보다 뒤에 잡힌 예약">⚠️ 결제권 ' + md(b.late) + '까지</span>' : '') + '</td><td><span class="st s-' + esc(b.status) + '" style="padding:1px 8px;border-radius:10px;font-size:12px">' + esc(b.status) + '</span></td></tr>';
       }).join('') + '</table>';
     };
     var html = '<div class="card"><h2>' + esc(m.name) + ' <span class="muted" style="font-weight:400">' + esc(m.group) + '</span></h2>' +
       (m.phone ? '<div class="muted">' + esc(m.phone) + '</div>' : '') + (m.memo ? '<div class="muted" style="margin-top:4px">메모: ' + esc(m.memo) + '</div>' : '') +
       '<div class="nums" style="margin-top:12px"><div class="num"><b>' + esc(m.remain) + '</b><span>남은 회수</span></div><div class="num"><b>' + esc(m.avail) + '</b><span>예약 가능 회수</span></div>' +
-      (m.passes || []).map(function (p) { return '<div class="num' + (p.trial ? ' trial' : '') + '"><b>' + (p.trial ? '🎁 ' : '') + esc(p.left) + '</b><span>' + esc(p.label) + ' 남은 회수 · 예약 가능 ' + esc(p.avail) + '</span></div>'; }).join('') +
+      (m.passes || []).map(function (p) { return '<div class="num' + (p.trial ? ' trial' : '') + '"><b>' + (p.trial ? '🎁 ' : '') + esc(p.left) + '</b><span>' + esc(p.label) + ' 남은 회수 · 예약 가능 ' + esc(p.avail) + (p.exp ? ' · ' + md(p.exp) + '까지' : '') + '</span>' + expTag(p.exp) + '</div>'; }).join('') +
       '</div><div class="acts" style="margin-top:12px"><button onclick="openWalkIn()">당일레슨</button><button onclick="openMany({ mid: M.data.id, name: M.data.name })">📅 여러 예약</button>' + (isAdmin() ? '<button onclick="openPay()">＋ 결제 등록</button>' : '') + '<button onclick="linkOffMem()" title="이 회원 휴대폰의 자동 로그인 링크(홈 화면 아이콘·즐겨찾기 주소)를 끊어요" style="margin-left:auto;font-size:12px">🔗 자동 로그인 링크 끊기</button></div></div>' +
       '<div id="payCard"></div>' +
       '<div class="cols"><div class="card"><h2>앞으로 예약 <span class="muted" style="font-weight:400">' + future.length + '건</span></h2>' + bkTable(future, '') + '</div>' +
       '<div class="card"><h2>지난 예약 <span class="muted" style="font-weight:400">최근 ' + past.length + '건</span></h2>' + bkTable(past, 'past') + '</div></div>';
     if (m.payments) {
       html += '<div class="card"><h2>결제 내역' + (m.mineOnly ? ' <span class="muted" style="font-weight:400">(내가 받은 결제)</span>' : '') + '</h2>' +
-        (m.payments.length ? '<table class="list"><tr><th>결제일</th><th>결제권</th><th>결제수단</th><th>금액</th>' + (m.mineOnly ? '' : '<th>받은 사람</th>') + '<th>남은 회수</th><th>상태</th></tr>' +
+        (m.payments.length ? '<table class="list"><tr><th>결제일</th><th>결제권</th><th>결제수단</th><th>금액</th>' + (m.mineOnly ? '' : '<th>받은 사람</th>') + '<th>남은 회수</th><th>만료일</th><th>상태</th></tr>' +
           m.payments.map(function (p) {
             return '<tr' + (p.trial ? ' class="trial"' : '') + '><td>' + (p.date ? dateLabel(p.date) : '') + '</td><td>' + (p.trial ? '🎁 ' : '') + esc(p.item) + (p.trial ? '<span class="tag trial">체험권 · 정산 없음</span>' : p.pass ? '<span class="tag">' + esc(p.pass) + '</span>' : '') + '</td><td>' + esc(p.method) + '</td>' +
-              '<td>' + Number(p.amount).toLocaleString() + '원</td>' + (m.mineOnly ? '' : '<td>' + esc(p.receiver) + '</td>') + '<td>' + esc(p.left) + ' / ' + esc(p.count) + '회</td><td>' + esc(p.status) + '</td></tr>';
+              '<td>' + Number(p.amount).toLocaleString() + '원</td>' + (m.mineOnly ? '' : '<td>' + esc(p.receiver) + '</td>') + '<td>' + esc(p.left) + ' / ' + esc(p.count) + '회</td><td>' + (p.exp ? md(p.exp) + (p.status === '사용중' ? expTag(p.exp) : '') : '<span class="muted">-</span>') + '</td><td>' + esc(p.status) + '</td></tr>';
           }).join('') + '</table>' : '<div class="muted">결제가 없습니다.</div>') + '</div>';
     }
     $('memBody').innerHTML = html;
@@ -1836,11 +1849,12 @@
       P.products.map(function (p) { return '<option>' + esc(p.name) + '</option>'; }).join('') + '<option value="__free">직접 입력</option></select>' +
       '<input id="pyFree" class="hidden" placeholder="결제권 이름" style="margin-top:6px"></div>' +
       '<div style="grid-column:span 2"><label>쓸 수 있는 예약</label><select id="pyType">' + payTypeOpts(-1) + '</select></div>' +
-      '<div><label>결제일</label><input type="date" id="pyDay" value="' + P.today + '"></div>' +
+      '<div><label>결제일</label><input type="date" id="pyDay" value="' + P.today + '" onchange="fillExp(true)"></div>' +
       '<div><label>금액 (원)</label><input id="pyAmt" inputmode="numeric"></div><div><label>횟수</label><input id="pyCnt" inputmode="numeric"></div>' +
       '<div><label>결제수단</label><select id="pyWay">' + P.methods.map(function (w) { return '<option>' + esc(w) + '</option>'; }).join('') + '</select></div>' +
       '<div><label>받은 사람</label><select id="pyRecv">' + P.receivers.map(function (n) { return '<option' + (n === P.receiver ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div>' +
-      '<div style="grid-column:span 4"><label>메모</label><input id="pyMemo" placeholder="선택"></div></div>' +
+      '<div><label>만료일 <span class="muted" style="font-weight:400;font-size:11px">비우면 기한 없음</span></label><input type="date" id="pyExp" oninput="this.dataset.auto=\'\'"></div>' +
+      '<div style="grid-column:span 3"><label>메모</label><input id="pyMemo" placeholder="선택"></div></div>' +
       '<div class="muted" style="font-size:12px;margin-top:8px">레슨권: ' + esc((P.lpCoaches || []).length ? P.lpCoaches.join('·') + ' 레슨' : '레슨') + ' · 트레이닝권: 트레이닝만 · 통합권: 모든 코치 레슨과 트레이닝 · 전용 레슨권: 그 코치의 레슨과 트레이닝</div>' +
       '<div class="acts" style="margin-top:12px"><button class="main" onclick="doPay()">결제 등록</button><button onclick="$(\'payCard\').innerHTML=\'\'">닫기</button></div></div>';
     $('pyItem').focus();
@@ -1862,6 +1876,17 @@
     }
     $('pyType').innerHTML = payTypeOpts(idx);
     $('pyType').value = String(idx);
+    fillExp(false);
+  }
+  /** 상품 탭 '사용 기한(일)'이 있으면 만료일 = 결제일 + 그 일수 (바꿀 수 있음). onlyAuto: 결제일만 바꿀 때 직접 고친 만료일은 그대로 */
+  function fillExp(onlyAuto) {
+    var el = $('pyExp'); if (!el) return;
+    if (onlyAuto && el.dataset.auto !== '1') return;
+    var p = P.products.filter(function (x) { return x.name === $('pyItem').value; })[0], d = $('pyDay').value;
+    if (p && p.days > 0 && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      var a = d.split('-'), x = new Date(+a[0], +a[1] - 1, +a[2] + p.days);
+      el.value = x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); el.dataset.auto = '1';
+    } else if (!onlyAuto && el.dataset.auto === '1') { el.value = ''; el.dataset.auto = ''; }
   }
   function doPay() {
     var m = M.data, item = ($('pyItem').value === '__free' ? $('pyFree').value : $('pyItem').value).trim();
@@ -1870,8 +1895,10 @@
     if (!cnt || +cnt <= 0) { toast('횟수를 넣어 주세요.', false); return; }
     if (amt === '') { toast('금액을 넣어 주세요.', false); return; }
     var ty = P.types[+$('pyType').value] || { coach: '', kind: '' };
-    var args = [m.id, item, $('pyWay').value, amt, cnt, $('pyDay').value, $('pyMemo').value, ty.coach, ty.kind, $('pyRecv').value];
-    var what = '결제 등록 ' + m.name + ' ' + item + ' ' + cnt + '회 ' + Number(amt).toLocaleString() + '원';
+    var exp = $('pyExp') ? $('pyExp').value : '';
+    if (exp && exp < $('pyDay').value) { toast('만료일이 결제일보다 앞입니다.', false); return; }
+    var args = [m.id, item, $('pyWay').value, amt, cnt, $('pyDay').value, $('pyMemo').value, ty.coach, ty.kind, $('pyRecv').value, exp];
+    var what = '결제 등록 ' + m.name + ' ' + item + ' ' + cnt + '회 ' + Number(amt).toLocaleString() + '원' + (exp ? ' · ' + md(exp) + '까지' : '');
     $('payCard').innerHTML = '';
     staffDo(what, 'waStaffPay', args, null, null, function () { if (S.view === 'mem') { loadMembers(); if (M.sel === m.id) openMember(m.id); } });
   }
