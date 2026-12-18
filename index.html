@@ -1141,6 +1141,27 @@
         if (S.view === 'day' && S.day === d.day && !editing() && JSON.stringify([d.hours, d.holiday || '']) !== before) show(d);
       }).catch(function () {});
     }
+    if (S.view === 'mem') memBg();
+  }
+  //  회원 화면 (2026-12-18 대표 요청): 왼쪽 목록 + 열어 둔 회원. 바뀐 게 있을 때만 다시 그림.
+  //  찾기 칸에 쓰는 중·결제 등록 창·확인 창이 떠 있으면 건드리지 않음
+  function memBusy() { var pc = $('payCard'); return editing() || S.saving > 0 || !!(pc && pc.innerHTML); }
+  function memBg() {
+    if (M.busy || memBusy()) return;
+    var oldList = JSON.stringify(M.list || null);
+    api('waStaffMembers', [token()]).then(function (l) {
+      if (M.busy) return;
+      M.list = l; M.stale = false;
+      if (S.view === 'mem' && !memBusy() && JSON.stringify(l) !== oldList) drawMemList();
+    }).catch(function () {});
+    var id = M.sel;
+    if (!id) return;
+    api('waStaffMember', [token(), id]).then(function (m) {
+      if (MD.map && !MD.stale) MD.map[id] = m;
+      if (S.view !== 'mem' || M.sel !== id || memBusy()) return;
+      if (JSON.stringify(m) === JSON.stringify(M.data)) return;
+      var y = window.scrollY; M.data = m; drawMember(); window.scrollTo(0, y);
+    }).catch(function () {});
   }
   setInterval(bgTick, 60000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) bgTick(); });
@@ -1517,7 +1538,7 @@
       A ? ['h-exp', '지출', '<ol><li>왼쪽에서 구분(클리닉지출/마스터지출)·날짜·항목·금액·내용을 넣고 「지출 등록」 (금액 칸에서 <kbd>Enter</kbd>도 됨). 구분·날짜는 남아 있어 이어서 넣기 편해요.</li>' +
         '<li>오른쪽 목록의 줄을 누르면 「지출 고치기」로 바뀌어 구분·항목·금액·내용을 고칠 수 있어요. 날짜 변경·삭제는 시트 지출 탭에서.</li><li>◀ ▶ 로 달 이동. 위쪽에 클리닉·마스터·합계.</li></ol>', true] : null,
       ['h-faq', '자주 묻는 것', '<ul><li><b>저장은 어떻게 되나요?</b> 누르면 화면이 먼저 바뀌고 뒤에서 저장돼요. 위쪽 노란 「저장 중 n건」이 사라지면 끝. 실패하면 빨간 알림이 뜨고 화면이 원래대로 돌아가요.</li>' +
-        '<li><b>시트 탭은 언제 바뀌나요?</b> 저장 몇 초 뒤 오늘 출석부·스케줄이 다시 그려져요.</li><li><b>다른 사람이 고친 것은?</b> 화면을 열어 두면 1분마다 뒤에서 새로 받아 <b>저절로 바뀌어요</b> (시간표·스케줄). 바로 보고 싶으면 「새로 받기」(<kbd>R</kbd>) 또는 F5.</li>' +
+        '<li><b>시트 탭은 언제 바뀌나요?</b> 저장 몇 초 뒤 오늘 출석부·스케줄이 다시 그려져요.</li><li><b>다른 사람이 고친 것은?</b> 화면을 열어 두면 1분마다 뒤에서 새로 받아 <b>저절로 바뀌어요</b> (시간표·스케줄·회원 화면). 바로 보고 싶으면 「새로 받기」(<kbd>R</kbd>) 또는 F5.</li>' +
         '<li><b>디스코드 알림</b>은 회원이 휴대폰 웹앱에서 한 예약·변경·취소만 그 코치 채널로 가요. PC 화면·직원 화면·시트에서 한 일은 알림이 없어요.</li>' +
         '<li><b>새 회원</b>은 「＋ 회원 등록」으로 먼저 등록해야 예약·결제·당일레슨을 할 수 있어요.</li></ul>']
     ].filter(Boolean);
