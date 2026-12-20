@@ -157,6 +157,8 @@
   .num { background: var(--bg); border-radius: 10px; padding: 10px 16px; min-width: 120px; }
   .num b { display: block; font-size: 22px; color: var(--navy); }
   .num span { font-size: 12px; color: var(--muted); }
+  .num em.tr { display: inline-block; margin-top: 4px; font-style: normal; background: #fff3c4; color: #7a5600; border-radius: 10px; padding: 1px 8px; font-size: 12px; font-weight: 700; }
+  .trs { color: #9a6b00; font-weight: 700; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
   table.list { border: none; border-radius: 0; }
   table.list th { position: static; background: none; border-right: none; font-size: 12px; color: var(--muted); }
@@ -461,6 +463,15 @@
   var M = { list: null, stale: false, busy: false, sel: '', data: null };   // 회원 조회
   var DC = { days: {}, ver: '', gen: 0, busy: false, want: {}, pend: '' };   // 날짜별로 받아 둔 시간표
   function $(id) { return document.getElementById(id); }
+  /** 체험권 회수 따로 보기 (2026-12-20): 결제권 목록에서 체험권의 남은·예약 가능 합계. 숫자 칸은 합계 − 체험권 */
+  function trialOf(ps) {
+    var t = { l: 0, a: 0 };
+    (ps || []).forEach(function (p) { if (!p.trial) return; t.l += Math.max(0, Number(p.left) || 0); t.a += Math.max(0, Number(p.avail) || 0); });
+    return t;
+  }
+  function paidOf(total, t) { var n = Number(total); return total === '' || total == null || isNaN(n) ? total : n - t; }
+  function trialEm(n) { return n > 0 ? '<em class="tr">🎁 체험 ' + n + '</em>' : ''; }
+  function trialTxt(n) { return n > 0 ? ' <span class="trs">🎁' + n + '</span>' : ''; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function addDays(d, k) { var p = d.split('-'); var x = new Date(+p[0], +p[1] - 1, +p[2] + k); return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); }
@@ -930,7 +941,7 @@
     if (!S.form || !$('bkPick')) return;
     var m = S.form.mid && bkMember(S.form.mid), q = $('bkQ').value.replace(/\s/g, '');
     drawPayOpts(m);
-    if (m) { $('bkPick').innerHTML = '<div class="muted" style="margin-top:4px">선택: <b style="color:var(--navy)">' + esc(m.name) + '</b> · 예약 가능 ' + esc(m.avail) + '회</div>'; return; }
+    if (m) { var trb = trialOf(m.passes); $('bkPick').innerHTML = '<div class="muted" style="margin-top:4px">선택: <b style="color:var(--navy)">' + esc(m.name) + '</b> · 예약 가능 ' + esc(paidOf(m.avail, trb.a)) + '회' + (trb.a ? ' + <span class="trs">🎁 체험 ' + trb.a + '회</span>' : '') + '</div>'; return; }
     if (!M.list) { $('bkPick').innerHTML = '<div class="muted">회원 목록 불러오는 중…</div>'; return; }
     if (!q) { $('bkPick').innerHTML = ''; return; }
     var hits = M.list.filter(function (x) { return (x.name + x.group).replace(/\s/g, '').indexOf(q) >= 0; }).slice(0, 8);
@@ -1644,7 +1655,7 @@
       ['h-sch', '스케줄 (4주)', '<ul><li>시트 「스케줄」 탭과 같은 4주 보기예요 (월요일 시작).</li><li>이름은 코치 색, ✓ 출석, ✕ 결석, (트) 트레이닝. 취소는 안 보여요.</li>' +
         '<li>회색 날 = 하루 휴무, 「마감」·「문코치 마감」 = 시간 마감, 「정원 1」 = 그 시간 정원 1명. 주황 = 야구교실(취미반·등원·하원).</li>' +
         '<li>오늘은 노란 머리, 지금 시간 칸은 초록. ◀ ▶ 주 넘기기, 「이번 주」, 코치 버튼으로 걸러 보기.</li><li><b>칸을 누르면 그 날 시간표</b>로 가요.</li></ul>'],
-      ['h-mem', '회원조회 · 결제', '<h3>회원 찾기</h3><ul><li>왼쪽 검색 칸(키보드 <kbd>/</kbd>)에 이름을 치면 바로 걸러져요. 숫자 = 남은 회수 / 예약 가능 회수.</li>' +
+      ['h-mem', '회원조회 · 결제', '<h3>회원 찾기</h3><ul><li>왼쪽 검색 칸(키보드 <kbd>/</kbd>)에 이름을 치면 바로 걸러져요. 숫자 = 남은 회수 / 예약 가능 회수 (체험권 빼고), 🎁 = 체험권 예약 가능 회수.</li>' +
         '<li>회원을 누르면 회수·결제권별 남은 회수·앞으로/지난 예약·결제 내역' + (A ? '·전화번호' : '(코치는 자기가 받은 결제만)') + '이 보여요. 예약 줄을 누르면 그 날 시간표로 가요.</li></ul>' +
         '<h3>회원 등록</h3><ol><li>왼쪽 위 「＋ 회원 등록」.</li><li>이름·전화번호·구분·메모를 넣고 「회원 등록」. 전화번호 <b>뒷 4자리</b>가 회원 웹앱 비밀번호가 돼요.</li><li>같은 이름이 있으면 한 번 묻습니다. 등록하면 그 회원 화면이 바로 열려요.</li></ol>' +
         '<h3>당일레슨 (방문해서 바로 레슨)</h3><ol><li>회원 화면의 「당일레슨」.</li><li>시간·코치·종류·시간 수를 고르고 「당일레슨 출석 저장」 → 오늘 그 시간에 <b>출석</b>으로 바로 저장돼요.</li>' +
@@ -1943,8 +1954,8 @@
     var l = M.list.filter(function (m) { return !q || (m.name + m.group).replace(/\s/g, '').indexOf(q) >= 0; });
     $('memItems').innerHTML = l.length ? l.map(function (m) {
       return '<div class="mi' + (M.sel === m.id ? ' sel' : '') + '" onclick="openMember(\'' + esc(m.id) + '\')"><span><b>' + esc(m.name) + '</b> <span class="muted">' + esc(m.group) + '</span></span>' +
-        '<span class="muted">' + esc(m.remain) + ' / ' + esc(m.avail) + '</span></div>';
-    }).join('') + '<div class="muted" style="font-size:12px;margin-top:8px">숫자 = 남은 회수 / 예약 가능 회수</div>' : '<div class="muted">찾는 회원이 없습니다.</div>';
+        '<span class="muted">' + esc(paidOf(m.remain, trialOf(m.passes).l)) + ' / ' + esc(paidOf(m.avail, trialOf(m.passes).a)) + trialTxt(trialOf(m.passes).a) + '</span></div>';
+    }).join('') + '<div class="muted" style="font-size:12px;margin-top:8px">숫자 = 남은 회수 / 예약 가능 회수 (체험권 빼고) · <span class="trs">🎁</span> = 체험권 예약 가능</div>' : '<div class="muted">찾는 회원이 없습니다.</div>';
   }
   function openMember(id) {
     if (S.view !== 'mem') view('mem');
@@ -1969,7 +1980,7 @@
     };
     var html = '<div class="card"><h2>' + esc(m.name) + ' <span class="muted" style="font-weight:400">' + esc(m.group) + '</span></h2>' +
       (m.phone ? '<div class="muted">' + esc(m.phone) + '</div>' : '') + (m.memo ? '<div class="muted" style="margin-top:4px">메모: ' + esc(m.memo) + '</div>' : '') +
-      '<div class="nums" style="margin-top:12px"><div class="num"><b>' + esc(m.remain) + '</b><span>남은 회수</span></div><div class="num"><b>' + esc(m.avail) + '</b><span>예약 가능 회수</span></div>' +
+      '<div class="nums" style="margin-top:12px"><div class="num"><b>' + esc(paidOf(m.remain, trialOf(m.passes).l)) + '</b><span>남은 회수' + (trialOf(m.passes).l ? ' (체험권 빼고)' : '') + '</span>' + trialEm(trialOf(m.passes).l) + '</div><div class="num"><b>' + esc(paidOf(m.avail, trialOf(m.passes).a)) + '</b><span>예약 가능 회수' + (trialOf(m.passes).a ? ' (체험권 빼고)' : '') + '</span>' + trialEm(trialOf(m.passes).a) + '</div>' +
       (m.passes || []).map(function (p) { return '<div class="num' + (p.trial ? ' trial' : '') + '"><b>' + (p.trial ? '🎁 ' : '') + esc(p.left) + '</b><span>' + esc(p.label) + ' 남은 회수 · 예약 가능 ' + esc(p.avail) + (p.exp ? ' · ' + md(p.exp) + '까지' : '') + '</span>' + expTag(p.exp) + '</div>'; }).join('') +
       '</div><div class="acts" style="margin-top:12px"><button onclick="openWalkIn()">당일레슨</button><button onclick="openMany({ mid: M.data.id, name: M.data.name })">📅 여러 예약</button>' + (isAdmin() ? '<button onclick="openPay()">＋ 결제 등록</button>' : '') + '<button onclick="linkOffMem()" title="이 회원 휴대폰의 자동 로그인 링크(홈 화면 아이콘·즐겨찾기 주소)를 끊어요" style="margin-left:auto;font-size:12px">🔗 자동 로그인 링크 끊기</button></div></div>' +
       '<div id="payCard"></div>' +
@@ -2299,7 +2310,7 @@
   function mnFind() {
     var el = $('mnPick'); if (!el) return;
     var m = MN.mid && bkMember(MN.mid), q = $('mnQ').value.replace(/\s/g, '');
-    if (MN.mid) { el.innerHTML = '<div style="padding-top:6px">선택: <b style="color:var(--navy)">' + esc(MN.name) + '</b>' + (m ? ' · 예약 가능 ' + esc(m.avail) + '회' : '') + '</div>'; return; }
+    if (MN.mid) { el.innerHTML = '<div style="padding-top:6px">선택: <b style="color:var(--navy)">' + esc(MN.name) + '</b>' + (m ? ' · 예약 가능 ' + esc(paidOf(m.avail, trialOf(m.passes).a)) + '회' + (trialOf(m.passes).a ? ' + <span class="trs">🎁 체험 ' + trialOf(m.passes).a + '회</span>' : '') : '') + '</div>'; return; }
     if (!M.list) { el.innerHTML = '<div class="muted" style="padding-top:6px">회원 목록 불러오는 중…</div>'; return; }
     if (!q) { el.innerHTML = '<div class="muted" style="padding-top:6px">이름을 넣으면 아래에 회원이 나와요.</div>'; return; }
     var hits = M.list.filter(function (x) { return (x.name + x.group).replace(/\s/g, '').indexOf(q) >= 0; }).slice(0, 6);
