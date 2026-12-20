@@ -286,6 +286,22 @@
   #many tr.ok td { background: #f3faf4; } #many tr.warn td { background: #fff8e6; } #many tr.bad td { background: #fdecee; }
   #many .res { font-size: 12px; line-height: 1.45; }
   #many input.big { width: 22px; height: 22px; cursor: pointer; accent-color: var(--red); }
+  #give { position: fixed; inset: 0; background: rgba(11,29,58,.35); display: flex; align-items: flex-start; justify-content: center; z-index: 25; padding: 3vh 0; }
+  #give .box { background: #fff; border-radius: 14px; padding: 18px 22px 22px; width: min(980px, 95vw); max-height: 94vh; overflow: auto; box-shadow: 0 8px 32px rgba(0,0,0,.2); }
+  #give h2 { margin: 0; font-size: 18px; color: var(--navy); }
+  #give h3 { margin: 16px 0 6px; font-size: 14px; color: var(--navy); }
+  #give label { display: block; font-size: 12px; color: var(--muted); margin: 0 0 3px; }
+  #give select, #give input[type=text], #give input[type=date] { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: #fff; }
+  #give .g { display: grid; gap: 8px; align-items: end; grid-template-columns: 1.6fr 1.6fr .7fr .9fr .9fr; }
+  #give .g2 { display: grid; gap: 8px; align-items: end; grid-template-columns: 1fr 1fr 1fr 2.6fr; margin-top: 8px; }
+  #give table { width: 100%; border-collapse: collapse; border: none; border-radius: 0; }
+  #give th { position: static; font-size: 12px; color: var(--muted); background: #f7f8fb; border-right: none; padding: 5px 6px; text-align: left; }
+  #give td { border-right: none; padding: 5px 6px; vertical-align: middle; font-size: 13px; }
+  #give tr.on td { background: #fff8e6; } #give tr.had td { color: var(--muted); }
+  #give input.big { width: 20px; height: 20px; cursor: pointer; accent-color: var(--red); }
+  #give .tabs button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  #give .foot { display: flex; gap: 8px; align-items: center; margin-top: 14px; position: sticky; bottom: -22px; background: #fff; padding: 10px 0 4px; }
+  #rlBar { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 40; background: #fff8e6; border: 1px solid #f0c36d; border-radius: 10px; padding: 8px 14px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.15); display: flex; gap: 10px; align-items: center; }
   #many .foot { display: flex; gap: 8px; align-items: center; margin-top: 14px; position: sticky; bottom: -22px; background: #fff; padding: 10px 0 4px; }
 
   /* 알림 */
@@ -372,7 +388,7 @@
       <button onclick="loadSch(mondayOf(S.today))">이번 주</button>
       <span class="sp"></span>
       <span id="schCoach"></span>
-      <button onclick="clearDays();SC.hob={};HB={};loadSch(SC.monday)">새로 받기</button>
+      <button onclick="if(!newDay(true)){clearDays();SC.hob={};HB={};loadSch(SC.monday)}">새로 받기</button>
     </div>
     <div class="muted" style="padding:8px 20px 0;font-size:12px">4주 보기 · ✓ 출석 ✕ 결석 · (트) 트레이닝 · 주황 = 야구교실 · 칸을 누르면 그 날 시간표로</div>
     <div id="schGrid"><div class="muted">불러오는 중…</div></div>
@@ -386,7 +402,7 @@
       <button class="stlBtn" onclick="stlOpen({})">📋 정산 내역</button>
       <span class="sp"></span>
       <span id="smState" class="muted" style="font-size:12px"></span>
-      <button onclick="loadSm('')">새로 받기</button>
+      <button onclick="if(!newDay(true))loadSm('')">새로 받기</button>
     </div>
     <div class="muted" style="padding:8px 20px 0;font-size:12px">시트 「통합 현황」 탭을 그대로 보여 줍니다 (보기만). <b>「정산 내역」 버튼</b> = 고른 달의 코치 정산 상세 (정산 내역·송금·기준, 송금 적기). 달을 바꾸면 <b>시트 A3 기준년월도 그 달로 바뀌고</b> 코치 정산도 다시 계산돼요 (몇 초 걸림). 노란 줄 = 고른 달.</div>
     <div id="smWrap"><div id="smGrid"><div class="muted">불러오는 중…</div></div></div>
@@ -403,13 +419,13 @@
     <div id="expList"><div class="muted">불러오는 중…</div></div>
   </div>
   <div id="ruleView" class="hidden">
-    <div class="bar"><b style="font-size:17px;color:var(--navy)">마감 규칙 · 주간 정원표</b><span class="sp"></span><span id="ruleState" class="muted" style="font-size:12px"></span><button onclick="loadRule(true)">새로 받기</button></div>
+    <div class="bar"><b style="font-size:17px;color:var(--navy)">마감 규칙 · 주간 정원표</b><span class="sp"></span><span id="ruleState" class="muted" style="font-size:12px"></span><button onclick="if(!newDay(true))loadRule(true)">새로 받기</button></div>
     <div id="ruleWrap"><div class="muted" style="padding:20px">불러오는 중…</div></div>
   </div>
   <div id="helpView" class="hidden"></div>
   <div id="appHelpView" class="hidden"></div>
   <div id="memView" class="hidden">
-    <div id="memList"><button style="width:100%;margin-bottom:8px" onclick="openAddMember()">＋ 회원 등록</button><input type="text" id="memQ" placeholder="이름 검색 ( / )" oninput="drawMemList()"><div id="memItems" class="muted">불러오는 중…</div></div>
+    <div id="memList"><button style="width:100%;margin-bottom:8px" onclick="openAddMember()">＋ 회원 등록</button><button id="giveBtn" class="hidden" style="width:100%;margin-bottom:8px" onclick="openGive()">🎁 체험권 한 번에 주기</button><input type="text" id="memQ" placeholder="이름 검색 ( / )" oninput="drawMemList()"><div id="memItems" class="muted">불러오는 중…</div></div>
     <div id="memBody"><div class="muted">왼쪽에서 회원을 고르세요.</div></div>
   </div>
 </div>
@@ -418,6 +434,8 @@
 <div id="appHelpPage" class="hidden"></div>
 <div id="stl" class="hidden" onclick="if(event.target===this)stlClose()"><div class="box" id="stlBox"></div></div>
 <div id="many" class="hidden" onclick="if(event.target===this)manyClose()"><div class="box" id="manyBox"></div></div>
+<div id="give" class="hidden" onclick="if(event.target===this)giveClose()"><div class="box" id="giveBox"></div></div>
+<div id="rlBar" class="hidden"><span>📅 날짜가 바뀌었어요. 쓰던 것을 저장하거나 닫으면 저절로 새로 고칠게요.</span><button onclick="reloadNow(false)">지금 새로 고치기</button></div>
 <div id="ask" class="hidden"><div class="box"><b>한 번 더 확인해 주세요</b><div class="tx" id="askText"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button onclick="askAnswer(false)">취소</button><button class="main" id="askYes" onclick="askAnswer(true)">그래도 저장</button></div></div></div>
 
@@ -588,6 +606,7 @@
     $('login').classList.add('hidden'); $('app').classList.remove('hidden');
     $('who').textContent = S.user.role === 'admin' ? '관리자' : S.user.name;
     $('navExp').classList.toggle('hidden', S.user.role !== 'admin');
+    $('giveBtn').classList.toggle('hidden', S.user.role !== 'admin');
     $('navSm').classList.toggle('hidden', S.user.role !== 'admin');
     if (S.user.role === 'coach' && S.filter === '전체') S.filter = S.user.name;
     var x = new Date(SNAP.at);
@@ -609,10 +628,16 @@
       S.user = h.user || user; S.today = h.today;
       $('who').textContent = S.user.role === 'admin' ? '관리자' : S.user.name;
       $('navExp').classList.toggle('hidden', S.user.role !== 'admin');   // 지출은 관리자만
+      $('giveBtn').classList.toggle('hidden', S.user.role !== 'admin');  // 체험권 한 번에 주기도 관리자만
       $('navSm').classList.toggle('hidden', S.user.role !== 'admin');    // 통합 현황도 관리자만
       if (S.user.role === 'coach' && S.filter === '전체') S.filter = S.user.name;
       if (h.dayData) keep({ ver: h.dayData.ver, list: [h.dayData] });
+      var back = rlBack();   // 저절로 다시 열었으면 보던 화면으로 (2026-12-20)
+      if (back.day && /^\d{4}-\d{2}-\d{2}$/.test(back.day)) S.day = back.day;
+      else if (back.v) S.day = S.today;
       loadDay(S.day || S.today);
+      if (back.v && back.v !== 'day' && back.v !== 'help' && back.v !== 'apphelp') view(back.v);
+      if (back.m && back.v === 'mem') openMember(back.m);
     }).catch(function (e) { if (String(e.message).indexOf('LOGIN_EXPIRED') < 0) { syncBox('bad', '새 데이터를 받지 못했어요. 인터넷을 확인하고 F5'); $('grid').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; } });
   }
   function keep(r, gen) {
@@ -677,7 +702,7 @@
     }).catch(function (e) { if (S.day === day && !c) $('grid').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; });
   }
   function go(k) { loadDay(addDays(S.day, k)); }
-  function refresh() { clearDays(); HB = {}; loadDay(S.day); }
+  function refresh() { if (newDay(true)) return; clearDays(); HB = {}; loadDay(S.day); }
   function show(d) { S.data = d; S.day = d.day; draw(); }
 
   /** 칸(레인): 코치별 레슨 + 트레이닝 코치별 트레이닝 + 그 밖(사용 꺼진 코치 등) */
@@ -812,7 +837,7 @@
     }).catch(function (e) {
       S.saving--; savingBar();
       if (undo) undo();
-      toast(what + ' 저장 안 됨\n' + e.message + (String(e.message).indexOf('알 수 없는 요청') >= 0 ? '\n→ 웹앱.서버.gs 새 판(12월 17일)을 붙여넣고 새 버전 배포를 해 주세요.' : ''), false);
+      toast(what + ' 저장 안 됨\n' + e.message + (String(e.message).indexOf('알 수 없는 요청') >= 0 ? '\n→ 웹앱.서버.gs 새 판을 붙여넣고 새 버전 배포를 해 주세요.' : ''), false);
     });
   }
   function setSt(s) {
@@ -837,6 +862,7 @@
     if (!$('ask').classList.contains('hidden')) return;
     if (!$('stl').classList.contains('hidden')) { if (e.key === 'Escape') stlClose(); return; }
     if (!$('many').classList.contains('hidden')) { if (e.key === 'Escape') manyClose(); return; }
+    if (!$('give').classList.contains('hidden')) { if (e.key === 'Escape') giveClose(); return; }
     if (e.key === '/') { e.preventDefault(); view('mem'); $('memQ').focus(); return; }
     if (S.view !== 'day') return;
     if (e.key === 'ArrowLeft') go(-1);
@@ -1142,6 +1168,42 @@
       }).catch(function () {});
     }
     if (S.view === 'mem') memBg();
+    if (S.view === 'exp' && isAdmin()) expBg();
+    if (S.view === 'sm' && isAdmin()) smBg();
+    if (S.view === 'rule') ruleBg();
+  }
+  //  지출·통합 현황·마감 규칙 화면도 (2026-12-20 대표 요청): 바뀐 게 있을 때만 다시 그림
+  function expBg() {
+    var ym = EX.ym, gen = EX.gen, old = JSON.stringify(EX.cache[ym] || null);
+    if (!ym) return;
+    api('waStaffExpenses', [token(), ym]).then(function (x) {
+      if (gen !== EX.gen || x.ym !== EX.ym) return;
+      EX.cache[x.ym] = x;
+      if (S.view === 'exp' && JSON.stringify(x) !== old) drawExp(x);   // 오른쪽 목록만 다시 그림 (왼쪽 등록 칸은 그대로)
+    }).catch(function () {});
+  }
+  function smBg() {
+    if (Date.now() - (SMV.bgAt || 0) < 170000) return;   // 통합 현황은 3분마다 (시트 표를 통째로 읽어서)
+    if (!$('stl').classList.contains('hidden')) return;
+    SMV.bgAt = Date.now();
+    var gen = SMV.gen, old = JSON.stringify(SMV.data || null);
+    api('waStaffSummary', [token(), '']).then(function (x) {   // 달은 바꾸지 않고 읽기만
+      if (gen !== SMV.gen || JSON.stringify(x) === old) return;
+      SMV.data = x; SMV.old = false;
+      if (S.view === 'sm' && $('stl').classList.contains('hidden')) drawSm(x);
+    }).catch(function () {});
+  }
+  function ruleBusy() { return RU.busy || RU.cal.busy || editing() || S.saving > 0 || typedSome() || !!(RU.edit && JSON.stringify(RU.edit.cells) !== JSON.stringify(RU.edit.base)); }
+  function ruleBg() {
+    if (!RU.d || ruleBusy()) return;
+    var ym = RU.cal.ym, oldD = JSON.stringify(RU.d), oldC = JSON.stringify(RU.cal.d || null);
+    Promise.all([api('waStaffCapInfo', [token()]), ym ? api('waStaffRuleMonth', [token(), ym]) : Promise.resolve(null)]).then(function (r) {
+      if (S.view !== 'rule' || ruleBusy() || RU.cal.ym !== ym) return;
+      var ch = false;
+      if (JSON.stringify(r[0]) !== oldD) { RU.d = r[0]; var keepId = !RU.edit ? r[0].nowId : !RU.edit.id ? '' : r[0].tables.some(function (t) { return t.id === RU.edit.id; }) ? RU.edit.id : r[0].nowId; ruleOpen(keepId, true); ch = true; }
+      if (r[1] && JSON.stringify(r[1]) !== oldC) { RU.cal.d = r[1]; ch = true; }
+      if (ch) { var y = window.scrollY; drawRule(); window.scrollTo(0, y); }
+    }).catch(function () {});
   }
   //  회원 화면 (2026-12-18 대표 요청): 왼쪽 목록 + 열어 둔 회원. 바뀐 게 있을 때만 다시 그림.
   //  찾기 칸에 쓰는 중·결제 등록 창·확인 창이 떠 있으면 건드리지 않음
@@ -1165,6 +1227,72 @@
   }
   setInterval(bgTick, 60000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) bgTick(); });
+
+  // ---------------- 날짜가 바뀌면·오래 안 만지면 저절로 F5 (2026-12-20 대표 요청) ----------------
+  //  절전으로 하루를 넘긴 뒤 켜면 「오늘」(S.today)이 어제로 남던 문제: 날짜가 바뀌었으면 화면을 다시 엶(F5와 같음).
+  //  글자를 쓰는 중·창이 떠 있음·저장 중이면 기다렸다가(위에 노란 안내), 끝나면 다시 엶. 「새로 받기」·R 을 눌러도 다시 엶.
+  //  30분 동안 아무도 만지지 않았으면 한 번 다시 엶 (새 PC 화면도 저절로 받음). 쓰다 만 글이 있으면 하지 않음
+  var RL = { touch: Date.now(), opened: Date.now(), idle: 30 * 60000 };
+  ['mousedown', 'keydown', 'wheel', 'touchstart', 'mousemove'].forEach(function (ev) { document.addEventListener(ev, function () { RL.touch = Date.now(); }, { capture: true, passive: true }); });
+  /** 다시 열기: 보던 화면(메뉴·열어 둔 회원·날짜가 바뀐 게 아니면 보던 날)을 적어 두고 다시 엶 → start 에서 되살림 */
+  function reloadNow(keepDay) {
+    try {
+      sessionStorage.setItem('bcpc_back', JSON.stringify({ v: S.view, m: M.sel || '', day: keepDay ? S.day : '' }));
+      if (dayChanged()) sessionStorage.setItem('bcpc_rlday', localDay());
+    } catch (e) {}
+    location.reload();
+  }
+  function rlBack() {
+    var b = null;
+    try { b = JSON.parse(sessionStorage.getItem('bcpc_back') || 'null'); sessionStorage.removeItem('bcpc_back'); } catch (e) {}
+    return b || {};
+  }
+  /** 컴퓨터 날짜가 화면의 「오늘」보다 뒤. 오늘 이미 한 번 다시 열었는데도 그대로면(컴퓨터 시계가 틀림 등) 또 열지 않음 */
+  function dayChanged() {
+    if (!(S.user && S.today && localDay() > S.today)) return false;
+    try { if (sessionStorage.getItem('bcpc_rlday') === localDay()) return false; } catch (e) {}
+    return true;
+  }
+  /** 쓰다 만 것: 화면에 보이는 입력 칸·체크·고르기 중 처음 값과 다른 것 (찾기·날짜 이동·달 고르기 칸은 빼고) */
+  function typedSome() {
+    var skip = { memQ: 1, dayPick: 1, exDay: 1, gvQ: 1, smPick: 1 }, els = document.querySelectorAll('input, textarea, select');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], ty = (el.type || '').toLowerCase();
+      if (skip[el.id] || el.disabled || el.readOnly || !el.offsetParent) continue;
+      if (ty === 'password' || ty === 'button' || ty === 'submit') continue;
+      if (el.tagName === 'SELECT') {
+        var def = 0;
+        for (var k = 0; k < el.options.length; k++) if (el.options[k].defaultSelected) { def = k; break; }
+        if (el.options.length && el.selectedIndex !== def) return true;
+      } else if (ty === 'checkbox' || ty === 'radio') { if (el.checked !== el.defaultChecked) return true; }
+      else if (String(el.value) !== String(el.defaultValue)) return true;
+    }
+    return false;
+  }
+  function pageBusy() {
+    var pc = $('payCard');
+    return editing() || S.saving > 0 || !!(pc && pc.innerHTML) || typedSome() ||
+      !$('many').classList.contains('hidden') || !$('give').classList.contains('hidden') || !$('stl').classList.contains('hidden') ||
+      !!(RU.edit && JSON.stringify(RU.edit.cells) !== JSON.stringify(RU.edit.base));
+  }
+  /** 날짜가 바뀌었으면 다시 엶 (바쁘면 안내만). 바뀌었으면 true */
+  function newDay(force) {
+    if (!dayChanged()) { $('rlBar').classList.add('hidden'); return false; }
+    if (force || !pageBusy()) { reloadNow(false); return true; }
+    $('rlBar').classList.remove('hidden');
+    return true;
+  }
+  function rlTick() {
+    if (!S.user || $('app').classList.contains('hidden')) return;
+    if (newDay(false)) return;
+    var now = Date.now();
+    if (now - RL.touch > RL.idle && now - RL.opened > RL.idle && !pageBusy()) reloadNow(true);
+  }
+  setInterval(rlTick, 20000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) rlTick(); });
+  window.addEventListener('focus', rlTick);
+  window.addEventListener('pageshow', rlTick);
+
 
   // ---------------- 통합 현황 (관리자만. 서버 waStaffSummary 도 관리자만) ----------------
   //  시트 '통합 현황' 탭을 그대로 그림. 달을 바꾸면 서버가 시트 A3 기준년월을 바꾸고 정산을 다시 그린 뒤 돌려줌
@@ -1522,7 +1650,10 @@
         '<h3>당일레슨 (방문해서 바로 레슨)</h3><ol><li>회원 화면의 「당일레슨」.</li><li>시간·코치·종류·시간 수를 고르고 「당일레슨 출석 저장」 → 오늘 그 시간에 <b>출석</b>으로 바로 저장돼요.</li>' +
         '<li>마감 시간이거나 정원이 찼어도 그대로 저장돼요 (알림에 참고로 표시).</li><li><b>결제 전이어도 괜찮아요.</b> 나중에 결제를 등록하면 이 레슨이 그 결제권에 자동으로 연결되어 회수가 빠져요. 단, 결제권 종류가 그 코치에 맞아야 해요 (예: 문코치 레슨 → 문코치 전용권 또는 통합권).</li></ol>' +
         (A ? '<h3>결제 등록 <span class="who adm">관리자만</span></h3><ol><li>회원 화면의 「＋ 결제 등록」.</li><li>결제권을 고르면 금액·횟수·「쓸 수 있는 예약」이 상품 탭 값으로 채워져요 (바꿀 수 있음). 없으면 「직접 입력」.</li>' +
-          '<li>결제일·결제수단·받은 사람·메모를 확인하고 「결제 등록」. 결제 전에 잡힌 예약·당일레슨이 있으면 자동으로 연결돼요.</li><li>결제를 고치거나 지우는 일은 시트 결제 탭에서 해 주세요 (지운 뒤에는 [🛠️ 관리 > 잔여 회수 전체 다시 계산]).</li></ol>' : '')],
+          '<li>결제일·결제수단·받은 사람·메모를 확인하고 「결제 등록」. 결제 전에 잡힌 예약·당일레슨이 있으면 자동으로 연결돼요.</li><li>결제를 고치거나 지우는 일은 시트 결제 탭에서 해 주세요 (지운 뒤에는 [🛠️ 관리 > 잔여 회수 전체 다시 계산]).</li></ol>' +
+          '<h3>🎁 체험권 한 번에 주기 <span class="who adm">관리자만</span></h3><ol><li>왼쪽 위 「🎁 체험권 한 번에 주기」.</li><li>줄 결제권(예: 최충연 체험 1회권)을 고르면 횟수·금액·쓸 수 있는 예약·만료일이 상품 탭 값으로 채워져요 (바꿀 수 있음).</li>' +
+          '<li>「지금 다니는 회원」(쓰는 중인 결제권이 있는 회원)은 처음부터 체크돼 있어요. 뺄 회원은 체크를 풀고, 더 줄 회원은 「모든 회원」에서 체크.</li>' +
+          '<li>같은 결제권을 이미 받은 회원은 「이미 받음」이라 체크할 수 없어요 (두 번 들어가지 않게).</li><li>「n명에게 주기」 → 확인 창 → 결제 탭에 한 사람씩 한 줄로 들어가요. 인원이 많으면 몇십 초 걸려요.</li></ol>' : '')],
       ['h-rule', '마감 규칙 · 주간 정원표', '<ol><li>요일 × 시간 표에서 칸마다 <b>왼쪽 = 레슨 정원</b>(한 시간에 레슨하는 코치 수, 문코치 레슨 포함), <b>오른쪽 = 통합 정원</b>(레슨+트레이닝 수업하는 코치 수). 같은 코치가 같은 시간에 여러 명이면 1로 세요.</li>' +
         '<li>적용 시작일·종료일(비우면 계속)을 넣고 [저장] (관리자만). 기간이 겹치면 시작일이 늦은 표가 이겨요. 표가 없는 날은 설정 탭 기본값.</li>' +
         '<li>기본값(레슨 2 · 통합 3, 설정 탭)과 다른 칸은 노랗게 보여요. 0 = 그 시간 예약 안 받음(빨강). 요일 머리를 누르면 그 요일 전체를 첫 칸 값으로. 「모든 칸 한 번에」로 한꺼번에.</li>' +
@@ -1538,7 +1669,8 @@
       A ? ['h-exp', '지출', '<ol><li>왼쪽에서 구분(클리닉지출/마스터지출)·날짜·항목·금액·내용을 넣고 「지출 등록」 (금액 칸에서 <kbd>Enter</kbd>도 됨). 구분·날짜는 남아 있어 이어서 넣기 편해요.</li>' +
         '<li>오른쪽 목록의 줄을 누르면 「지출 고치기」로 바뀌어 구분·항목·금액·내용을 고칠 수 있어요. 날짜 변경·삭제는 시트 지출 탭에서.</li><li>◀ ▶ 로 달 이동. 위쪽에 클리닉·마스터·합계.</li></ol>', true] : null,
       ['h-faq', '자주 묻는 것', '<ul><li><b>저장은 어떻게 되나요?</b> 누르면 화면이 먼저 바뀌고 뒤에서 저장돼요. 위쪽 노란 「저장 중 n건」이 사라지면 끝. 실패하면 빨간 알림이 뜨고 화면이 원래대로 돌아가요.</li>' +
-        '<li><b>시트 탭은 언제 바뀌나요?</b> 저장 몇 초 뒤 오늘 출석부·스케줄이 다시 그려져요.</li><li><b>다른 사람이 고친 것은?</b> 화면을 열어 두면 1분마다 뒤에서 새로 받아 <b>저절로 바뀌어요</b> (시간표·스케줄·회원 화면). 바로 보고 싶으면 「새로 받기」(<kbd>R</kbd>) 또는 F5.</li>' +
+        '<li><b>시트 탭은 언제 바뀌나요?</b> 저장 몇 초 뒤 오늘 출석부·스케줄이 다시 그려져요.</li><li><b>다른 사람이 고친 것은?</b> 화면을 열어 두면 1분마다 뒤에서 새로 받아 <b>저절로 바뀌어요</b> (시간표·스케줄·회원·지출·마감 규칙 화면, 통합 현황은 3분마다). 바로 보고 싶으면 「새로 받기」(<kbd>R</kbd>) 또는 F5.</li>' +
+        '<li><b>날짜가 바뀌면?</b> 절전·밤새 켜 둔 뒤에도 날짜가 바뀐 것을 알면 <b>저절로 F5</b>를 해요. 글을 쓰는 중이면 위에 노란 안내가 뜨고, 저장하거나 닫으면 그때 다시 열려요. 30분 동안 아무도 만지지 않아도 한 번 다시 열려요 (보던 화면 그대로).</li>' +
         '<li><b>디스코드 알림</b>은 회원이 휴대폰 웹앱에서 한 예약·변경·취소만 그 코치 채널로 가요. PC 화면·직원 화면·시트에서 한 일은 알림이 없어요.</li>' +
         '<li><b>새 회원</b>은 「＋ 회원 등록」으로 먼저 등록해야 예약·결제·당일레슨을 할 수 있어요.</li></ul>']
     ].filter(Boolean);
@@ -1922,6 +2054,135 @@
     var what = '결제 등록 ' + m.name + ' ' + item + ' ' + cnt + '회 ' + Number(amt).toLocaleString() + '원' + (exp ? ' · ' + md(exp) + '까지' : '');
     $('payCard').innerHTML = '';
     staffDo(what, 'waStaffPay', args, null, null, function () { if (S.view === 'mem') { loadMembers(); if (M.sel === m.id) openMember(m.id); } });
+  }
+
+  // ---------------- 🎁 체험권 한 번에 주기 (2026-12-20 대표 요청, 관리자만) ----------------
+  //  결제권 하나를 고르고 → 회원에 체크 → 한 번에 결제 탭에 넣음 (서버 waStaffPayMany). 지금 다니는 회원(쓰는 결제권이 있는 회원)은 처음부터 체크.
+  //  같은 결제권을 이미 받은 회원은 「이미 받음」(체크 못 함). 창을 닫았다 열어도 고른 것은 남음(G)
+  var G = { item: '', show: 'now', q: '', pick: {}, touched: false };
+  function giveClose() { $('give').classList.add('hidden'); }
+  function openGive() {
+    if (!isAdmin()) return;
+    $('give').classList.remove('hidden');
+    if (!P || !M.list) {
+      $('giveBox').innerHTML = '<h2>🎁 체험권 한 번에 주기</h2><div class="muted" style="padding:20px 0">결제권·회원 목록 불러오는 중…</div>';
+      var w = [];
+      if (!P) w.push(api('waStaffProducts', [token()]).then(function (r) { P = r; }));
+      if (!M.list) w.push(new Promise(function (ok) { loadMembers(ok); }));
+      Promise.all(w).then(function () { if (!$('give').classList.contains('hidden')) openGive(); })
+        .catch(function (e) { $('giveBox').innerHTML = '<h2>🎁 체험권 한 번에 주기</h2><div class="msg">' + esc(e.message) + '</div><div class="foot"><button onclick="giveClose()">닫기</button></div>'; });
+      return;
+    }
+    var trials = P.products.filter(function (p) { return p.name.indexOf('체험') >= 0; }), rest = P.products.filter(function (p) { return p.name.indexOf('체험') < 0; });
+    var first = !G.item;
+    if (first) G.item = (trials[0] || P.products[0] || { name: '' }).name;
+    $('giveBox').innerHTML = '<div style="display:flex;align-items:center;gap:10px"><h2>🎁 체험권 한 번에 주기</h2><span style="flex:1"></span><button onclick="giveClose()">닫기 (Esc)</button></div>' +
+      '<div class="muted" style="font-size:12px;margin-top:4px">결제권 하나를 고르고, 줄 회원에 체크한 뒤 아래 「n명에게 주기」. 결제 탭에 한 사람씩 한 줄로 들어가요 (금액 0원 체험권은 정산에서 빠짐). 디스코드 알림은 없어요.</div>' +
+      '<h3>1. 줄 결제권</h3><div class="g">' +
+      '<div><label>결제권</label><select id="gvItem" onchange="G.item=this.value;giveFill();giveDraw()">' +
+        (trials.length ? '<optgroup label="🎁 체험권">' + trials.map(function (p) { return '<option' + (p.name === G.item ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</optgroup>' : '') +
+        (rest.length ? '<optgroup label="그 밖의 결제권">' + rest.map(function (p) { return '<option' + (p.name === G.item ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</optgroup>' : '') + '</select></div>' +
+      '<div><label>쓸 수 있는 예약</label><select id="gvType"></select></div>' +
+      '<div><label>횟수</label><input type="text" id="gvCnt" inputmode="numeric"></div>' +
+      '<div><label>금액 (원)</label><input type="text" id="gvAmt" inputmode="numeric"></div>' +
+      '<div><label>결제수단</label><select id="gvWay">' + P.methods.map(function (w) { return '<option' + (w === '기타' ? ' selected' : '') + '>' + esc(w) + '</option>'; }).join('') + '</select></div></div>' +
+      '<div class="g2"><div><label>결제일</label><input type="date" id="gvDay" value="' + esc(P.today) + '" onchange="giveExp(true)"></div>' +
+      '<div><label>만료일 <span style="font-size:11px">비우면 기한 없음</span></label><input type="date" id="gvExp" oninput="this.dataset.auto=\'\'"></div>' +
+      '<div><label>받은 사람</label><select id="gvRecv">' + P.receivers.map(function (n) { return '<option' + (n === P.receiver ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label>메모 (모든 줄)</label><input type="text" id="gvMemo" placeholder="예: 최충연 코치 체험 이벤트"></div></div>' +
+      '<h3 style="display:flex;align-items:center;gap:8px">2. 줄 회원 <span class="tabs" style="display:flex;gap:4px;margin-left:8px">' +
+        '<button id="gvNow" onclick="G.show=\'now\';giveDraw()">지금 다니는 회원</button><button id="gvAll" onclick="G.show=\'all\';giveDraw()">모든 회원</button></span>' +
+        '<input type="text" id="gvQ" placeholder="이름 찾기" style="width:160px;margin-left:8px" oninput="G.q=this.value;giveDraw()" value="' + esc(G.q) + '">' +
+        '<span style="flex:1"></span><button onclick="givePickAll(true)">보이는 회원 모두 체크</button><button onclick="givePickAll(false)">모두 풀기</button></h3>' +
+      '<div class="muted" style="font-size:12px;margin-bottom:6px">지금 다니는 회원 = 쓰는 중인 결제권(체험권 빼고)이 있는 회원. 처음에는 이 회원들이 모두 체크돼 있어요.</div>' +
+      '<div id="gvList"></div>' +
+      '<div class="foot"><button class="main" id="gvGo" onclick="doGive()">주기</button><span id="gvSum" class="muted" style="font-size:13px"></span><span style="flex:1"></span><button onclick="giveClose()">닫기</button></div>';
+    if (first) giveFill(); else giveFill(true);
+    giveDraw();
+  }
+  /** 결제권을 고르면 횟수·금액·쓸 수 있는 예약·만료일을 상품 탭 값으로 (바꿀 수 있음). keep: 다시 열 때는 쓴 값 그대로 */
+  function giveFill(keep) {
+    var p = P.products.filter(function (x) { return x.name === G.item; })[0], idx = 0;
+    if (p) {
+      var want = p.coach ? (p.kind || '') : (p.kind === '통합' ? '통합' : '');
+      P.types.forEach(function (t, i) { if (t.coach === (p.coach || '') && t.kind === want) idx = i; });
+      if (!idx && p.coach) P.types.forEach(function (t, i) { if (!idx && t.coach === p.coach && !t.kind) idx = i; });
+    }
+    $('gvType').innerHTML = payTypeOpts(idx);
+    if (keep && G.form) {
+      $('gvType').value = G.form.type; $('gvCnt').value = G.form.cnt; $('gvAmt').value = G.form.amt; $('gvWay').value = G.form.way;
+      $('gvDay').value = G.form.day; $('gvExp').value = G.form.exp; $('gvExp').dataset.auto = G.form.auto; $('gvRecv').value = G.form.recv; $('gvMemo').value = G.form.memo;
+      return;
+    }
+    $('gvType').value = String(idx);
+    if (p) { $('gvCnt').value = p.count; $('gvAmt').value = p.price; }
+    giveExp(false);
+  }
+  function giveExp(onlyAuto) {
+    var el = $('gvExp'); if (!el) return;
+    if (onlyAuto && el.dataset.auto !== '1') return;
+    var p = P.products.filter(function (x) { return x.name === G.item; })[0], d = $('gvDay').value;
+    if (p && p.days > 0 && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      var a = d.split('-'), x = new Date(+a[0], +a[1] - 1, +a[2] + p.days);
+      el.value = x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); el.dataset.auto = '1';
+    } else if (!onlyAuto && el.dataset.auto === '1') { el.value = ''; el.dataset.auto = ''; }
+  }
+  /** 이 회원이 고른 결제권을 이미 받았는지: 쓰는 결제권 이름(체험권 = 결제권 이름) 또는 미리 받아 둔 결제 내역 */
+  function giveHad(m) {
+    if ((m.passes || []).some(function (p) { return p.label === G.item; })) return true;
+    var d = MD.map && MD.map[m.id];
+    return !!(d && (d.payments || []).some(function (x) { return x.item === G.item; }));
+  }
+  function giveNow(m) { return (m.passes || []).some(function (p) { return !p.trial; }); }
+  function giveDraw() {
+    if (!M.list || !$('gvList')) return;
+    if (!G.touched) { G.pick = {}; M.list.forEach(function (m) { if (giveNow(m)) G.pick[m.id] = true; }); }
+    $('gvNow').classList.toggle('on', G.show === 'now'); $('gvAll').classList.toggle('on', G.show === 'all');
+    var q = String(G.q || '').replace(/\s/g, '');
+    var l = M.list.filter(function (m) { return (G.show === 'all' || giveNow(m) || G.pick[m.id]) && (!q || (m.name + m.group).replace(/\s/g, '').indexOf(q) >= 0); });
+    $('gvList').innerHTML = l.length ? '<table><tr><th style="width:34px"></th><th>이름</th><th>구분</th><th>쓰는 결제권 (예약 가능)</th><th style="width:150px"></th></tr>' + l.map(function (m) {
+      var had = giveHad(m), on = !had && !!G.pick[m.id];
+      var ps = (m.passes || []).map(function (p) { return (p.trial ? '🎁 ' : '') + esc(p.label) + ' ' + esc(p.avail); }).join(' · ');
+      return '<tr class="' + (on ? 'on' : '') + (had ? ' had' : '') + '"><td><input type="checkbox" class="big"' + (on ? ' checked' : '') + (had ? ' disabled' : '') + ' onchange="givePick(\'' + esc(m.id) + '\',this.checked)"></td>' +
+        '<td><b>' + esc(m.name) + '</b></td><td class="muted">' + esc(m.group) + '</td><td style="font-size:12px">' + (ps || '<span class="muted">없음</span>') + '</td>' +
+        '<td>' + (had ? '<span class="muted">이미 받음</span>' : '') + '</td></tr>';
+    }).join('') + '</table>' : '<div class="muted" style="padding:12px 0">' + (G.show === 'now' ? '지금 다니는 회원이 없어요. 「모든 회원」을 눌러 보세요.' : '찾는 회원이 없어요.') + '</div>';
+    var n = giveIds().length;
+    $('gvGo').textContent = n ? n + '명에게 주기' : '주기';
+    $('gvGo').disabled = !n;
+    $('gvSum').textContent = n ? '체크한 회원 ' + n + '명' : '체크한 회원이 없어요';
+  }
+  function givePick(id, on) { G.touched = true; if (on) G.pick[id] = true; else delete G.pick[id]; giveDraw(); }
+  function givePickAll(on) {
+    G.touched = true;
+    if (!on) { G.pick = {}; giveDraw(); return; }
+    var q = String(G.q || '').replace(/\s/g, '');
+    M.list.forEach(function (m) { if ((G.show === 'all' || giveNow(m)) && (!q || (m.name + m.group).replace(/\s/g, '').indexOf(q) >= 0) && !giveHad(m)) G.pick[m.id] = true; });
+    giveDraw();
+  }
+  function giveIds() { return (M.list || []).filter(function (m) { return G.pick[m.id] && !giveHad(m); }).map(function (m) { return m.id; }); }
+  function doGive() {
+    var ids = giveIds(), item = G.item;
+    var amt = String($('gvAmt').value).replace(/\D/g, ''), cnt = String($('gvCnt').value).replace(/\D/g, '');
+    if (!item) { toast('결제권을 골라 주세요.', false); return; }
+    if (!ids.length) { toast('줄 회원을 체크해 주세요.', false); return; }
+    if (!cnt || +cnt <= 0) { toast('횟수를 넣어 주세요.', false); return; }
+    if (amt === '') { toast('금액을 넣어 주세요.', false); return; }
+    var ty = P.types[+$('gvType').value] || { coach: '', kind: '' }, exp = $('gvExp').value, day = $('gvDay').value;
+    if (exp && exp < day) { toast('만료일이 결제일보다 앞입니다.', false); return; }
+    G.form = { type: $('gvType').value, cnt: cnt, amt: amt, way: $('gvWay').value, day: day, exp: exp, auto: $('gvExp').dataset.auto || '', recv: $('gvRecv').value, memo: $('gvMemo').value };
+    var names = (M.list || []).filter(function (m) { return ids.indexOf(m.id) >= 0; }).map(function (m) { return m.name; });
+    var text = '「' + item + '」 ' + cnt + '회를 ' + ids.length + '명에게 줄까요?\n\n' +
+      '쓸 수 있는 예약: ' + ty.label + '\n금액 ' + Number(amt).toLocaleString() + '원 · ' + $('gvWay').value + ' · 받은 사람 ' + $('gvRecv').value + (exp ? '\n만료일 ' + exp + '까지' : '\n만료일 없음') +
+      '\n\n' + names.join(', ') + '\n\n(인원이 많으면 저장에 몇십 초 걸릴 수 있어요)';
+    askQ(text, function () {
+      var args = [ids, item, G.form.way, amt, cnt, day, G.form.memo, ty.coach, ty.kind, G.form.recv, exp];
+      giveClose();
+      staffDo('🎁 ' + item + ' ' + ids.length + '명에게 주기', 'waStaffPayMany', args, function () { $('give').classList.remove('hidden'); }, null, function () {
+        G.pick = {}; G.touched = false; G.form = null; G.item = '';
+        if (S.view === 'mem') { loadMembers(); if (M.sel) openMember(M.sel); }
+      });
+    }, null, ids.length + '명에게 주기');
   }
 
   // ---------------- 회원 등록 (관리자·코치) ----------------
