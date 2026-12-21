@@ -306,6 +306,17 @@
   #rlBar { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 40; background: #fff8e6; border: 1px solid #f0c36d; border-radius: 10px; padding: 8px 14px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.15); display: flex; gap: 10px; align-items: center; }
   #many .foot { display: flex; gap: 8px; align-items: center; margin-top: 14px; position: sticky; bottom: -22px; background: #fff; padding: 10px 0 4px; }
 
+  /* 예약 확인 알림창 (2026-12-21): 확인함을 누를 때까지 왼쪽 아래에 계속 떠 있음 */
+  #ckBox { position: fixed; left: 20px; bottom: 20px; z-index: 36; width: 440px; max-height: 60vh; display: flex; flex-direction: column; background: #fff; border: 2px solid var(--red); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.22); }
+  #ckBox .hd { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--red); color: #fff; border-radius: 9px 9px 0 0; font-weight: 700; cursor: pointer; }
+  #ckBox .hd span { flex: 1; } #ckBox .hd button { background: #fff; color: var(--red); border: none; border-radius: 6px; padding: 4px 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  #ckBox .bd { overflow: auto; padding: 4px 12px 10px; }
+  #ckBox .it { border-bottom: 1px solid var(--line); padding: 8px 0; font-size: 13px; line-height: 1.45; }
+  #ckBox .it:last-child { border-bottom: none; }
+  #ckBox .it b { color: var(--red); } #ckBox .it .m { color: var(--muted); font-size: 12px; }
+  #ckBox .it button { margin-top: 4px; font-size: 12px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: #f7f8fb; cursor: pointer; }
+  #ckBox.small { width: auto; } #ckBox.small .bd { display: none; } #ckBox.small .hd { border-radius: 9px; }
+
   /* 알림 */
   #toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 35; }
   .toast { background: var(--navy); color: #fff; padding: 10px 14px; border-radius: 10px; max-width: 380px; white-space: pre-line; box-shadow: 0 4px 16px rgba(0,0,0,.15); }
@@ -433,6 +444,7 @@
 </div>
 <div id="sync" role="status" aria-live="polite"><span class="cube"><i></i><i></i><i></i><i></i></span><span id="syncTx"></span><span class="bar"><b id="syncBar"></b></span></div>
 <div id="toasts"></div>
+<div id="ckBox" class="hidden"></div>
 <div id="appHelpPage" class="hidden"></div>
 <div id="stl" class="hidden" onclick="if(event.target===this)stlClose()"><div class="box" id="stlBox"></div></div>
 <div id="many" class="hidden" onclick="if(event.target===this)manyClose()"><div class="box" id="manyBox"></div></div>
@@ -647,6 +659,7 @@
       if (back.day && /^\d{4}-\d{2}-\d{2}$/.test(back.day)) S.day = back.day;
       else if (back.v) S.day = S.today;
       loadDay(S.day || S.today);
+      setTimeout(ckLoad, 2000);   // 예약 확인 알림
       if (back.v && back.v !== 'day' && back.v !== 'help' && back.v !== 'apphelp') view(back.v);
       if (back.m && back.v === 'mem') openMember(back.m);
     }).catch(function (e) { if (String(e.message).indexOf('LOGIN_EXPIRED') < 0) { syncBox('bad', '새 데이터를 받지 못했어요. 인터넷을 확인하고 F5'); $('grid').innerHTML = '<div class="msg">' + esc(e.message) + '</div>'; } });
@@ -1169,6 +1182,7 @@
     if (!S.user || !S.today || document.hidden || S.saving > 0) return;
     if (Date.now() - BG.at < 50000) return;
     BG.at = Date.now();
+    ckLoad();   // 예약 확인 알림 (1분마다)
     var mon = mondayOf(S.today);
     schRefresh(mon, true).then(function () { if (SC.monday && SC.monday !== mon) schRefresh(SC.monday, true); });
     if (S.view === 'day' && S.day && !editing()) {
@@ -1183,6 +1197,42 @@
     if (S.view === 'sm' && isAdmin()) smBg();
     if (S.view === 'rule') ruleBg();
   }
+  // ---------------- 예약 확인 알림창 (2026-12-21 대표 「추천대로 진행」) ----------------
+  //  회원이 웹앱에서 한 예약·변경·취소가 시트와 다르거나, 코치 디스코드 알림이 안 갔거나, 회원 휴대폰이 결과를 못 받았거나,
+  //  회원 예약이 기록 없이 없어지거나 바뀌면 서버가 '예약 확인' 탭에 넣음 → 여기서 1분마다 받아 왼쪽 아래에 계속 띄움.
+  //  [확인함]은 관리자만 (서버 waStaffAlertOk). 코치는 보기만. 옛 서버면 조용히 안 보임
+  var CK = { list: [], n: 0, small: false, busy: false, sig: '' };
+  function ckLoad() {
+    if (!S.user || CK.busy) return;
+    CK.busy = true;
+    api('waStaffAlerts', [token()]).then(function (r) { CK.busy = false; ckSet(r); }).catch(function () { CK.busy = false; });
+  }
+  function ckSet(r) {
+    var sig = JSON.stringify(r && r.list || []);
+    if (sig !== CK.sig && (r && r.n || 0) > CK.n) CK.small = false;   // 새 알림이 오면 다시 펼침
+    CK.sig = sig; CK.list = (r && r.list) || []; CK.n = (r && r.n) || 0;
+    ckDraw();
+  }
+  function ckDraw() {
+    var el = $('ckBox');
+    if (!CK.n) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    var adm = isAdmin();
+    el.className = CK.small ? 'small' : '';
+    el.innerHTML = '<div class="hd" onclick="CK.small=!CK.small;ckDraw()" title="눌러서 접기·펼치기"><span>🔔 예약 확인 ' + CK.n + '건</span>' +
+      (adm && CK.n > 1 && !CK.small ? '<button onclick="event.stopPropagation();ckOk(\'all\')">모두 확인함</button>' : '') + '<span style="flex:none">' + (CK.small ? '▲' : '▼') + '</span></div>' +
+      '<div class="bd">' + CK.list.map(function (a, i) {
+        return '<div class="it"><b>' + esc(a.kind) + '</b> <span class="m">' + esc(a.at) + (a.who ? ' · 👤 ' + esc(a.who) : '') + '</span><br>' + esc(a.text) +
+          (a.id ? '<br><span class="m">예약ID ' + esc(a.id) + '</span>' : '') +
+          (adm ? '<br><button onclick="ckOk(' + i + ')">✓ 확인함</button>' : '') + '</div>';
+      }).join('') + (CK.n > CK.list.length ? '<div class="it m">… ' + (CK.n - CK.list.length) + '건 더 (시트 「예약 확인」 탭)</div>' : '') +
+      (adm ? '' : '<div class="it m">관리자가 [확인함]을 누르면 사라져요.</div>') + '</div>';
+  }
+  function ckOk(i) {
+    var keys = i === 'all' ? 'all' : [CK.list[i] && CK.list[i].key];
+    if (i === 'all' && !confirm('알림 ' + CK.n + '건을 모두 확인함으로 할까요?')) return;
+    api('waStaffAlertOk', [token(), keys]).then(ckSet).catch(function (e) { toast('확인함 저장이 안 됐어요: ' + e.message, false); });
+  }
+
   //  지출·통합 현황·마감 규칙 화면도 (2026-12-20 대표 요청): 바뀐 게 있을 때만 다시 그림
   function expBg() {
     var ym = EX.ym, gen = EX.gen, old = JSON.stringify(EX.cache[ym] || null);
